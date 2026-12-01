@@ -1,0 +1,157 @@
+-- ============================================================================
+-- TapReview Manager — Complete Supabase Setup SQL
+-- Paste this entire script into the Supabase SQL Editor and click "Run".
+-- ============================================================================
+
+-- 1. Cards table
+create table if not exists public.cards (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  slug text not null unique,
+  business_name text not null,
+  client_phone text,
+  destination_url text not null,
+  logo_url text,
+  qr_color text not null default '#0F172A',
+  qr_label text,
+  scan_count integer not null default 0 check (scan_count >= 0),
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- Indexes for fast owner queries and sorted dashboard views
+create index if not exists cards_user_id_created_at_idx
+  on public.cards (user_id, created_at desc);
+
+-- Auto-update updated_at on row modification
+create or replace function public.set_cards_updated_at()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+drop trigger if exists cards_set_updated_at on public.cards;
+create trigger cards_set_updated_at
+  before update on public.cards
+  for each row
+  execute function public.set_cards_updated_at();
+
+-- 2. Row-Level Security (RLS) on public.cards
+alter table public.cards enable row level security;
+
+-- Public read access so /[slug] redirect route works for anyone scanning/tapping
+drop policy if exists "Public can read cards by slug" on public.cards;
+create policy "Public can read cards by slug"
+  on public.cards
+  for select
+  to anon, authenticated
+  using (true);
+
+-- Authenticated resellers can insert only their own cards
+drop policy if exists "Authenticated users can insert own cards" on public.cards;
+create policy "Authenticated users can insert own cards"
+  on public.cards
+  for insert
+  to authenticated
+  with check ((select auth.uid()) = user_id);
+
+-- Authenticated resellers can update only their own cards
+drop policy if exists "Authenticated users can update own cards" on public.cards;
+create policy "Authenticated users can update own cards"
+  on public.cards
+  for update
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+-- Authenticated resellers can delete only their own cards
+drop policy if exists "Authenticated users can delete own cards" on public.cards;
+create policy "Authenticated users can delete own cards"
+  on public.cards
+  for delete
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
+-- 3. Atomic scan counter RPC for public /[slug] redirects
+-- Runs as SECURITY DEFINER so anonymous scanners can increment scan_count
+-- without exposing direct UPDATE privileges on public.cards.
+create or replace function public.increment_card_scan(card_slug text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.cards
+  set scan_count = scan_count + 1
+  where slug = card_slug
+    and is_active = true;
+end;
+$$;
+
+revoke all on function public.increment_card_scan(text) from public;
+grant execute on function public.increment_card_scan(text) to anon, authenticated;
+
+-- 4. Supabase Storage: public bucket "business-logos"
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'business-logos',
+  'business-logos',
+  true,
+  5242880,
+  array['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml']
+)
+on conflict (id) do update
+set
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+-- Public read access for business logos
+drop policy if exists "Public can view business logos" on storage.objects;
+create policy "Public can view business logos"
+  on storage.objects
+  for select
+  to anon, authenticated
+  using (bucket_id = 'business-logos');
+
+-- Authenticated users can upload, replace, and delete logos in their own user folder
+drop policy if exists "Authenticated users can upload business logos" on storage.objects;
+create policy "Authenticated users can upload business logos"
+  on storage.objects
+  for insert
+  to authenticated
+  with check (
+    bucket_id = 'business-logos'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
+drop policy if exists "Authenticated users can update own business logos" on storage.objects;
+create policy "Authenticated users can update own business logos"
+  on storage.objects
+  for update
+  to authenticated
+  using (
+    bucket_id = 'business-logos'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  )
+  with check (
+    bucket_id = 'business-logos'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
+drop policy if exists "Authenticated users can delete own business logos" on storage.objects;
+create policy "Authenticated users can delete own business logos"
+  on storage.objects
+  for delete
+  to authenticated
+  using (
+    bucket_id = 'business-logos'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
