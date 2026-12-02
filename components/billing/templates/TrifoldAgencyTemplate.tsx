@@ -134,13 +134,13 @@ export function TrifoldAgencyTemplate({
       className={
         pdfMode
           ? "w-[794px] bg-white block"
-          : "w-full min-w-[900px] bg-white shadow-lg rounded-xl overflow-hidden border border-slate-200 grid grid-cols-12 print:block print:shadow-none print:border-0 print:rounded-none print:min-w-0 print:w-full print:overflow-visible"
+          : "w-full lg:min-w-[900px] bg-white shadow-lg rounded-xl overflow-hidden border border-slate-200 grid grid-cols-1 lg:grid-cols-12 print:block print:shadow-none print:border-0 print:rounded-none print:min-w-0 print:w-full print:overflow-visible"
       }
     >
       {/* PAGE 1 / PANEL 1: FRONT COVER */}
       <section
         className={`invoice-print-page bg-[#171A20] text-white flex flex-col justify-between relative overflow-hidden ${
-          pdfMode ? "w-[794px] min-h-[1123px] p-14" : "col-span-3 p-5 print:p-14"
+          pdfMode ? "w-[794px] min-h-[1123px] p-14" : "lg:col-span-3 p-6 sm:p-5 print:p-14"
         }`}
       >
         <div
@@ -249,7 +249,7 @@ export function TrifoldAgencyTemplate({
         className={`invoice-print-page bg-[#F7F7F5] text-slate-900 flex flex-col justify-between ${
           pdfMode
             ? "w-[794px] min-h-[1123px] p-12 border-0"
-            : "col-span-6 p-6 print:p-12 border-x border-slate-200/80 print:border-x-0"
+            : "lg:col-span-6 p-4 sm:p-6 print:p-12 border-y lg:border-y-0 lg:border-x border-slate-200/80 print:border-0"
         }`}
       >
         <div className={pdfMode ? "space-y-6" : "space-y-4 print:space-y-6"}>
@@ -278,8 +278,8 @@ export function TrifoldAgencyTemplate({
           </div>
 
           {/* Client & Dates */}
-          <div className={`grid grid-cols-12 items-start ${pdfMode ? "gap-6" : "gap-4 print:gap-6"}`}>
-            <div className={`col-span-6 ${pdfMode ? "space-y-1.5" : "space-y-1 print:space-y-1.5"}`}>
+          <div className={`grid ${pdfMode ? "grid-cols-12 gap-6" : "grid-cols-1 sm:grid-cols-12 gap-4 print:grid-cols-12 print:gap-6"} items-start`}>
+            <div className={`${pdfMode ? "col-span-6 space-y-1.5" : "sm:col-span-6 space-y-1 print:col-span-6 print:space-y-1.5"}`}>
               <span
                 className={`inline-block rounded-full font-bold text-slate-950 ${
                   pdfMode ? "px-3 py-1 text-xs" : "px-2 py-0.5 print:px-3 print:py-1 text-[10px] print:text-xs"
@@ -303,7 +303,7 @@ export function TrifoldAgencyTemplate({
               </div>
             </div>
 
-            <div className={`col-span-6 border-l border-slate-300 ${pdfMode ? "pl-6 space-y-1.5 text-xs" : "pl-4 print:pl-6 space-y-1 print:space-y-1.5 text-[11px] print:text-xs"}`}>
+            <div className={`${pdfMode ? "col-span-6 border-l border-slate-300 pl-6 space-y-1.5 text-xs" : "sm:col-span-6 border-t sm:border-t-0 sm:border-l border-slate-300 pt-3 sm:pt-0 sm:pl-4 print:col-span-6 print:border-t-0 print:border-l print:pt-0 print:pl-6 space-y-1 print:space-y-1.5 text-[11px] print:text-xs"}`}>
               <div className="flex justify-between gap-2">
                 <span className="text-slate-500">Issue Date</span>
                 <span className="font-semibold text-slate-900">
@@ -353,7 +353,7 @@ export function TrifoldAgencyTemplate({
           </div>
 
           {/* Line Items Table */}
-          <div className="overflow-hidden">
+          <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className={`bg-[#23272F] text-white font-semibold ${pdfMode ? "text-xs" : "text-[10px] print:text-xs"}`}>
@@ -400,14 +400,14 @@ export function TrifoldAgencyTemplate({
 
           {/* Totals + Advance & Balance Due */}
           <div className={`flex flex-col items-end pt-1 ${pdfMode ? "space-y-1.5 text-sm" : "space-y-1 print:space-y-1.5 text-xs print:text-sm"}`}>
-            <div className={`${pdfMode ? "w-72" : "w-60 print:w-72"} flex items-center justify-between text-slate-600`}>
+            <div className={`${pdfMode ? "w-72" : "w-full sm:w-60 print:w-72"} flex items-center justify-between text-slate-600`}>
               <span>Subtotal</span>
               <span className="font-mono font-semibold text-slate-900">
                 {formatInr(invoice.subtotal)}
               </span>
             </div>
             {invoice.discount_amount > 0 && (
-              <div className={`${pdfMode ? "w-72" : "w-60 print:w-72"} flex items-center justify-between text-slate-600`}>
+              <div className={`${pdfMode ? "w-72" : "w-full sm:w-60 print:w-72"} flex items-center justify-between text-slate-600`}>
                 <span>Discount</span>
                 <span className="font-mono font-semibold text-emerald-700">
                   −{formatInr(invoice.discount_amount)}
@@ -415,7 +415,7 @@ export function TrifoldAgencyTemplate({
               </div>
             )}
             {invoice.gst_enabled && (
-              <div className={`${pdfMode ? "w-72" : "w-60 print:w-72"} flex items-center justify-between text-slate-600`}>
+              <div className={`${pdfMode ? "w-72" : "w-full sm:w-60 print:w-72"} flex items-center justify-between text-slate-600`}>
                 <span>GST ({invoice.gst_rate}%)</span>
                 <span className="font-mono font-semibold text-slate-900">
                   {formatInr(invoice.tax_amount)}
@@ -435,7 +435,7 @@ export function TrifoldAgencyTemplate({
             </div>
 
             {(invoice.advance_amount > 0 || invoice.balance_due < invoice.total_amount) && (
-              <div className={`${pdfMode ? "w-72 text-xs" : "w-60 print:w-72 text-[11px] print:text-xs"} pt-1.5 space-y-1`}>
+              <div className={`${pdfMode ? "w-72 text-xs" : "w-full sm:w-60 print:w-72 text-[11px] print:text-xs"} pt-1.5 space-y-1`}>
                 <div className="flex items-center justify-between text-emerald-700 font-medium">
                   <span>Advance / Paid</span>
                   <span className="font-mono font-semibold">
@@ -455,8 +455,8 @@ export function TrifoldAgencyTemplate({
 
         {/* Payment Details (with Dynamic UPI QR) + Terms + Footer Contacts */}
         <div className={`pt-4 mt-4 border-t border-slate-200 ${pdfMode ? "space-y-4" : "space-y-3 print:space-y-4"}`}>
-          <div className={`grid grid-cols-12 ${pdfMode ? "gap-6 text-xs" : "gap-4 print:gap-6 text-[10px] print:text-xs"}`}>
-            <div className="col-span-6 space-y-2">
+          <div className={`grid ${pdfMode ? "grid-cols-12 gap-6 text-xs" : "grid-cols-1 sm:grid-cols-12 gap-4 print:grid-cols-12 print:gap-6 text-[10px] print:text-xs"}`}>
+            <div className={`${pdfMode ? "col-span-6 space-y-2" : "sm:col-span-6 print:col-span-6 space-y-2"}`}>
               <div className={`flex items-center gap-1.5 font-heading font-bold text-slate-900 ${pdfMode ? "text-sm" : "text-xs print:text-sm"}`}>
                 <Wallet className={`${pdfMode ? "w-4 h-4" : "w-3.5 h-3.5 print:w-4 print:h-4"} text-slate-700`} />
                 <span>Payment Details</span>
@@ -533,7 +533,7 @@ export function TrifoldAgencyTemplate({
               </div>
             </div>
 
-            <div className={`col-span-6 border-l border-slate-200 space-y-1.5 ${pdfMode ? "pl-6" : "pl-4 print:pl-6"}`}>
+            <div className={`${pdfMode ? "col-span-6 border-l border-slate-200 space-y-1.5 pl-6" : "sm:col-span-6 border-t sm:border-t-0 sm:border-l border-slate-200 pt-3 sm:pt-0 sm:pl-4 print:col-span-6 print:border-t-0 print:border-l print:pt-0 print:pl-6 space-y-1.5"}`}>
               <div className={`flex items-center gap-1.5 font-heading font-bold text-slate-900 ${pdfMode ? "text-sm" : "text-xs print:text-sm"}`}>
                 <FileText className={`${pdfMode ? "w-4 h-4" : "w-3.5 h-3.5 print:w-4 print:h-4"} text-slate-700`} />
                 <span>Terms &amp; Conditions</span>
@@ -587,7 +587,7 @@ export function TrifoldAgencyTemplate({
       {/* PAGE 3 / PANEL 3: THANK YOU & SERVICES BACK PAGE */}
       <section
         className={`invoice-print-page invoice-print-page-last bg-[#171A20] text-white flex flex-col justify-between relative overflow-hidden ${
-          pdfMode ? "w-[794px] min-h-[1123px] p-14" : "col-span-3 p-5 print:p-14"
+          pdfMode ? "w-[794px] min-h-[1123px] p-14" : "lg:col-span-3 p-6 sm:p-5 print:p-14"
         }`}
       >
         <div

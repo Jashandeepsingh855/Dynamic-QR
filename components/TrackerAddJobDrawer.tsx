@@ -512,6 +512,9 @@ export function TrackerAddJobDrawer({
                     serviceChoice === "mixed" ? "col-span-4 sm:col-span-1" : "col-span-4 sm:col-span-2"
                   }
                 >
+                  <span className="sm:hidden block text-[10px] font-semibold text-slate-500 mb-0.5">
+                    Qty
+                  </span>
                   <input
                     type="number"
                     min={0}
@@ -529,9 +532,12 @@ export function TrackerAddJobDrawer({
                 </div>
                 <div
                   className={
-                    serviceChoice === "mixed" ? "col-span-5 sm:col-span-3" : "col-span-5 sm:col-span-3"
+                    serviceChoice === "mixed" ? "col-span-6 sm:col-span-3" : "col-span-6 sm:col-span-3"
                   }
                 >
+                  <span className="sm:hidden block text-[10px] font-semibold text-slate-500 mb-0.5">
+                    Rate (₹)
+                  </span>
                   <input
                     type="number"
                     min={0}
@@ -547,7 +553,7 @@ export function TrackerAddJobDrawer({
                     className="w-full px-2 py-1.5 rounded border border-slate-300 bg-white font-mono text-right text-xs"
                   />
                 </div>
-                <div className="col-span-3 sm:col-span-1 text-right">
+                <div className="col-span-2 sm:col-span-1 text-right pt-4 sm:pt-0">
                   <button
                     type="button"
                     onClick={() =>

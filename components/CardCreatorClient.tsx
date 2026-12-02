@@ -285,12 +285,12 @@ export function CardCreatorClient({
         </div>
 
         {/* Split-Screen Grid (7 Left / 5 Right) */}
-        <div className="grid grid-cols-12 gap-6 items-start">
+        <div className="grid grid-cols-12 gap-5 lg:gap-6 items-start">
           {/* LEFT COLUMN: Configuration Form */}
           <form
             id="create-card-form"
             onSubmit={handleSaveCard}
-            className="col-span-12 md:col-span-7 flex flex-col gap-5 min-w-0"
+            className="col-span-12 lg:col-span-7 flex flex-col gap-5 min-w-0"
           >
             {/* Section 1: Routing & Slug */}
             <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
@@ -330,7 +330,7 @@ export function CardCreatorClient({
                 </div>
 
                 <div className="flex rounded-lg border border-slate-300 overflow-hidden bg-white focus-within:border-[#2563EB]">
-                  <span className="inline-flex items-center px-3 py-2 bg-slate-50 font-mono text-xs text-slate-500 select-none border-r border-slate-300">
+                  <span className="inline-flex items-center px-2.5 sm:px-3 py-2 bg-slate-50 font-mono text-xs text-slate-500 select-none border-r border-slate-300 max-w-[140px] sm:max-w-none truncate shrink-0">
                     {displayHost}/
                   </span>
                   <input
@@ -340,12 +340,12 @@ export function CardCreatorClient({
                     value={slug}
                     onChange={(e) => setSlug(sanitizeSlug(e.target.value))}
                     placeholder="card-101"
-                    className="flex-1 px-3 py-2 font-mono text-sm text-slate-900 bg-white focus:outline-none font-semibold"
+                    className="flex-1 min-w-0 px-3 py-2 font-mono text-sm text-slate-900 bg-white focus:outline-none font-semibold"
                   />
                 </div>
-                <p className="text-xs text-slate-500 flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-[#10B981]" />
-                  <span>
+                <p className="text-xs text-slate-500 flex items-start sm:items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#10B981] shrink-0 mt-0.5 sm:mt-0" />
+                  <span className="break-all">
                     Live NFC URL:{" "}
                     <code className="font-mono text-slate-800 font-medium">
                       {liveCardUrl}
@@ -741,22 +741,22 @@ export function CardCreatorClient({
             </section>
 
             {/* Form Bottom Action Bar */}
-            <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={handlePreviewQr}
-                className="px-4 py-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 text-xs font-semibold inline-flex items-center gap-2 transition-colors"
+                className="w-full sm:w-auto justify-center px-4 py-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 text-xs font-semibold inline-flex items-center gap-2 transition-colors"
               >
                 <QrCode className="w-4 h-4 text-[#2563EB]" />
                 <span>Generate QR Preview</span>
               </button>
 
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5">
                 <button
                   type="button"
                   disabled={downloading}
                   onClick={handleDownloadPng}
-                  className="px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                  className="w-full sm:w-auto justify-center px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                 >
                   {downloading ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -769,7 +769,7 @@ export function CardCreatorClient({
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-5 py-2.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-2 shadow-xs transition-all"
+                  className="w-full sm:w-auto justify-center px-5 py-2.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-2 shadow-xs transition-all"
                 >
                   {saving ? (
                     <>
@@ -790,7 +790,7 @@ export function CardCreatorClient({
           {/* RIGHT COLUMN: Sticky Live Print-Ready Preview */}
           <div
             id="qr-preview-panel"
-            className="col-span-12 md:col-span-5 md:sticky md:top-20 space-y-4 min-w-0"
+            className="col-span-12 lg:col-span-5 lg:sticky lg:top-20 space-y-4 min-w-0"
           >
             <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-5">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100">

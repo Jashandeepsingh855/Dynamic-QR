@@ -344,12 +344,12 @@ export function InvoiceStudioClient({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
             {viewMode === "invoice" ? (
               <button
                 type="button"
                 onClick={() => setViewMode("edit")}
-                className="px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5"
+                className="justify-center px-3 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5"
               >
                 <Pencil className="w-3.5 h-3.5" />
                 <span>Edit Details</span>
@@ -361,7 +361,7 @@ export function InvoiceStudioClient({
                 onChange={(e) =>
                   setInvoice((prev) => ({ ...prev, template_id: e.target.value }))
                 }
-                className="px-3 py-2 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-800 focus:border-[#2563EB] focus:outline-none"
+                className="col-span-2 sm:col-span-1 px-3 py-2 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-800 focus:border-[#2563EB] focus:outline-none"
               >
                 {TEMPLATE_LIST.map((tpl) => (
                   <option key={tpl.id} value={tpl.id}>
@@ -374,7 +374,7 @@ export function InvoiceStudioClient({
             <button
               type="button"
               onClick={() => void handleCopyWhatsApp()}
-              className="px-3 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5"
+              className="justify-center px-3 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Copy className="w-3.5 h-3.5" />
               <span>Copy WhatsApp</span>
@@ -383,7 +383,7 @@ export function InvoiceStudioClient({
             <button
               type="button"
               onClick={handleOpenWhatsApp}
-              className="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold inline-flex items-center gap-1.5"
+              className="justify-center px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <MessageSquare className="w-3.5 h-3.5" />
               <span>Send WhatsApp</span>
@@ -400,7 +400,7 @@ export function InvoiceStudioClient({
                   upiQrAmount: activeUpiQrAmount,
                 })
               }
-              className="px-3.5 py-2 rounded-lg bg-[#0F172A] hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              className="justify-center px-3 py-2 rounded-lg bg-[#0F172A] hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5"
             >
               {downloadingKey ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -413,7 +413,7 @@ export function InvoiceStudioClient({
             <button
               type="button"
               onClick={() => window.print()}
-              className="px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5"
+              className="justify-center px-3 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print</span>
@@ -423,7 +423,7 @@ export function InvoiceStudioClient({
               type="button"
               disabled={saving}
               onClick={() => void handleGenerateBill()}
-              className="px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors"
+              className="col-span-2 sm:col-span-1 justify-center px-4 py-2.5 sm:py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors"
             >
               {saving ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -723,6 +723,9 @@ export function InvoiceStudioClient({
                             </div>
 
                             <div className="col-span-4 sm:col-span-1">
+                              <span className="sm:hidden block text-[10px] font-semibold text-slate-500 mb-0.5">
+                                Qty
+                              </span>
                               <input
                                 type="number"
                                 min={0}
@@ -738,7 +741,10 @@ export function InvoiceStudioClient({
                               />
                             </div>
 
-                            <div className="col-span-4 sm:col-span-2">
+                            <div className="col-span-5 sm:col-span-2">
+                              <span className="sm:hidden block text-[10px] font-semibold text-slate-500 mb-0.5">
+                                Rate (₹)
+                              </span>
                               <input
                                 type="number"
                                 min={0}
@@ -754,11 +760,11 @@ export function InvoiceStudioClient({
                               />
                             </div>
 
-                            <div className="col-span-3 sm:col-span-1 text-right font-mono text-xs font-bold text-slate-900">
+                            <div className="col-span-2 sm:col-span-1 text-right font-mono text-xs font-bold text-slate-900 pt-4 sm:pt-0">
                               {formatInr(item.line_total)}
                             </div>
 
-                            <div className="col-span-1 text-right">
+                            <div className="col-span-1 text-right pt-4 sm:pt-0">
                               <button
                                 type="button"
                                 onClick={() => removeItem(idx)}

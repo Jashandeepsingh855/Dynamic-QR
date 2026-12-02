@@ -319,7 +319,7 @@ export function DashboardClient({
         <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
           {/* Toolbar */}
           <div className="p-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-1 p-0.5 bg-slate-100 border border-slate-200 rounded-lg w-fit">
+            <div className="flex items-center gap-1 p-0.5 bg-slate-100 border border-slate-200 rounded-lg w-full sm:w-fit overflow-x-auto">
               {(
                 [
                   { id: "all", label: `All (${stats.totalCards})` },
@@ -331,7 +331,7 @@ export function DashboardClient({
                   key={tab.id}
                   type="button"
                   onClick={() => setStatusFilter(tab.id)}
-                  className={`px-3 py-1 rounded-md text-xs transition-all ${
+                  className={`flex-1 sm:flex-none px-3 py-1.5 sm:py-1 rounded-md text-xs whitespace-nowrap transition-all ${
                     statusFilter === tab.id
                       ? "bg-white text-slate-900 font-semibold shadow-xs"
                       : "text-slate-600 hover:text-slate-900 font-medium"
@@ -382,7 +382,118 @@ export function DashboardClient({
               )}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+              {/* Mobile Card View */}
+              <div className="md:hidden divide-y divide-slate-100">
+                {filteredCards.map((card) => {
+                  const cleanDest = card.destination_url.replace(/^https?:\/\//, "");
+                  const initials = card.business_name.slice(0, 2).toUpperCase();
+                  return (
+                    <div
+                      key={card.id}
+                      className={`p-4 space-y-3 ${!card.is_active ? "opacity-75" : ""}`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0 overflow-hidden font-bold text-slate-700 text-xs">
+                            {card.logo_url ? (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img
+                                src={card.logo_url}
+                                alt={card.business_name}
+                                className="w-full h-full object-contain p-0.5 bg-white"
+                              />
+                            ) : (
+                              initials
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-slate-900 truncate">
+                              {card.business_name}
+                            </p>
+                            <p className="text-[11px] text-slate-500 truncate">
+                              {card.client_phone || "No phone saved"}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 font-mono text-[11px] font-semibold">
+                            {card.scan_count} scans
+                          </span>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={card.is_active}
+                            aria-label={`Toggle ${card.business_name} active status`}
+                            onClick={() => void handleToggleActive(card)}
+                            className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                              card.is_active ? "bg-[#10B981]" : "bg-slate-300"
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                                card.is_active ? "translate-x-4.5" : "translate-x-1"
+                              }`}
+                            />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5 text-xs">
+                        <div className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-md">
+                          <span className="font-mono text-[11px] font-semibold text-slate-800 truncate">
+                            {displayHost}/{card.slug}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyLink(card)}
+                            className="text-[#2563EB] font-semibold text-[11px] shrink-0"
+                          >
+                            {copiedId === card.id ? "Copied" : "Copy"}
+                          </button>
+                        </div>
+                        <a
+                          href={card.destination_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[11px] text-slate-500 hover:text-[#2563EB] inline-flex items-center gap-1 max-w-full truncate"
+                        >
+                          <span className="truncate">{cleanDest}</span>
+                          <ExternalLink className="w-3 h-3 shrink-0" />
+                        </a>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewCard(card)}
+                          className="py-2 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold"
+                        >
+                          QR Preview
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingCard(card)}
+                          className="py-2 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          disabled={downloadingId === card.id}
+                          onClick={() => void handleDownloadQr(card)}
+                          className="py-2 px-2 rounded-lg bg-[#0F172A] text-white text-xs font-semibold"
+                        >
+                          {downloadingId === card.id ? "Saving..." : "PNG"}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-mono text-[11px] uppercase tracking-wider select-none">
@@ -588,7 +699,8 @@ export function DashboardClient({
                   })}
                 </tbody>
               </table>
-            </div>
+              </div>
+            </>
           )}
         </div>
 

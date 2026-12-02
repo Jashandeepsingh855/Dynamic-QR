@@ -120,7 +120,8 @@ export function AppShell({
 
       {/* Sidebar (260px fixed on desktop) */}
       <aside
-        className={`fixed left-0 top-0 h-full w-[260px] bg-white border-r border-slate-200 z-50 flex flex-col justify-between select-none transition-transform duration-200 print:hidden ${
+        data-lenis-prevent
+        className={`fixed left-0 top-0 h-full w-[260px] bg-white border-r border-slate-200 z-50 flex flex-col justify-between select-none transition-transform duration-200 overflow-y-auto overscroll-contain print:hidden ${
           mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         }`}
       >
@@ -240,20 +241,20 @@ export function AppShell({
       </aside>
 
       {/* Main Content Wrapper */}
-      <div className="lg:pl-[260px] print:pl-0">
-        <header className="fixed top-0 left-0 lg:left-[260px] right-0 h-16 bg-white/95 backdrop-blur-md border-b border-slate-200 z-30 flex items-center justify-between px-4 sm:px-6 print:hidden">
-          <div className="flex items-center gap-3 flex-1 max-w-md">
+      <div className="lg:pl-[260px] print:pl-0 min-w-0 overflow-x-hidden">
+        <header className="fixed top-0 left-0 lg:left-[260px] right-0 h-16 bg-white/95 backdrop-blur-md border-b border-slate-200 z-30 flex items-center justify-between gap-2 px-3 sm:px-6 print:hidden">
+          <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0 max-w-md">
             <button
               type="button"
               aria-label="Open navigation menu"
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100 border border-slate-200"
+              className="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100 border border-slate-200 shrink-0"
             >
               <Menu className="w-4 h-4" />
             </button>
 
             {onSearchChange ? (
-              <div className="relative w-full">
+              <div className="relative w-full min-w-0">
                 <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
@@ -261,31 +262,33 @@ export function AppShell({
                   onChange={(e) => onSearchChange(e.target.value)}
                   placeholder={
                     isTrackerSection
-                      ? "Search client, invoice #, or QR slug..."
+                      ? "Search client, #, slug..."
                       : isBillingSection
-                      ? "Search invoice #, client, or project..."
-                      : "Search business name, slug, or phone..."
+                      ? "Search invoice #, client..."
+                      : "Search business, slug..."
                   }
-                  className="w-full pl-9 pr-3 py-1.5 bg-slate-50 rounded-lg text-sm text-slate-900 placeholder:text-slate-400 border border-slate-200 focus:border-[#2563EB] focus:bg-white focus:outline-none transition-all"
+                  className="w-full pl-9 pr-2.5 py-1.5 bg-slate-50 rounded-lg text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 border border-slate-200 focus:border-[#2563EB] focus:bg-white focus:outline-none transition-all"
                 />
               </div>
             ) : (
-              <div className="hidden sm:flex items-center gap-2 text-xs text-slate-500 font-medium">
-                <span>TapReview Manager</span>
-                <span className="text-slate-300">/</span>
-                <span className="text-slate-800 font-semibold">
+              <div className="flex items-center gap-1.5 sm:gap-2 text-xs text-slate-500 font-medium truncate">
+                <span className="hidden sm:inline">TapReview Manager</span>
+                <span className="hidden sm:inline text-slate-300">/</span>
+                <span className="text-slate-800 font-semibold truncate">
                   {isTrackerSection
                     ? "Agency Tracker"
                     : isBillingSection
                     ? "Billing & Invoices"
+                    : pathname === "/settings"
+                    ? "UPI & Brand Settings"
                     : "QR & NFC Studio"}
                 </span>
               </div>
             )}
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200">
               <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-pulse" />
               <span className="font-mono text-[11px] text-emerald-800 font-medium">
                 Cloud Sync Active
@@ -293,14 +296,19 @@ export function AppShell({
             </div>
             <Link
               href={isInvoiceOrTracker ? "/bills/new" : "/cards/new"}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors whitespace-nowrap"
             >
               {isInvoiceOrTracker ? (
-                <FilePlus2 className="w-3.5 h-3.5" />
+                <FilePlus2 className="w-3.5 h-3.5 shrink-0" />
               ) : (
-                <PlusCircle className="w-3.5 h-3.5" />
+                <PlusCircle className="w-3.5 h-3.5 shrink-0" />
               )}
-              <span>{isInvoiceOrTracker ? "New Invoice" : "New Card"}</span>
+              <span className="hidden xs:inline sm:inline">
+                {isInvoiceOrTracker ? "New Invoice" : "New Card"}
+              </span>
+              <span className="xs:hidden sm:hidden">
+                {isInvoiceOrTracker ? "Invoice" : "Card"}
+              </span>
             </Link>
           </div>
         </header>
