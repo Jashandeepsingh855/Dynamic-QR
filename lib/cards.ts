@@ -5,10 +5,14 @@ export const RESERVED_SLUGS = new Set([
   "dashboard",
   "cards",
   "bills",
+  "tracker",
+  "settings",
   "api",
   "auth",
   "_next",
   "favicon.ico",
+  "robots.txt",
+  "sitemap.xml",
 ]);
 
 /** Normalize user input into a URL-safe lowercase slug. */

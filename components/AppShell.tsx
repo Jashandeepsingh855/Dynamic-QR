@@ -45,6 +45,11 @@ export function AppShell({
   async function handleSignOut() {
     setSigningOut(true);
     try {
+      if (typeof window !== "undefined") {
+        Object.keys(window.localStorage)
+          .filter((k) => k.startsWith("tapreview_billing_"))
+          .forEach((k) => window.localStorage.removeItem(k));
+      }
       const supabase = createClient();
       await supabase.auth.signOut();
       router.push("/login");

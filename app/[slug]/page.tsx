@@ -20,17 +20,33 @@ export default async function DynamicSlugRedirectPage({
   const supabase = getPublicSupabase();
 
   if (supabase) {
-    const { data: card } = await supabase
-      .from("cards")
-      .select("destination_url, is_active")
-      .eq("slug", slug)
-      .maybeSingle();
+    let card: { destination_url: string; is_active: boolean } | null = null;
+    const { data: resolved, error: rpcError } = await supabase.rpc(
+      "resolve_card_destination",
+      { card_slug: slug }
+    );
+
+    if (!rpcError && Array.isArray(resolved) && resolved.length > 0) {
+      card = resolved[0] as { destination_url: string; is_active: boolean };
+    } else if (rpcError?.code === "PGRST202") {
+      // Fallback only before updated supabase-setup.sql RPC is applied
+      const { data: legacyCard } = await supabase
+        .from("cards")
+        .select("destination_url, is_active")
+        .eq("slug", slug)
+        .maybeSingle();
+      card = legacyCard as { destination_url: string; is_active: boolean } | null;
+    }
 
     if (card && card.is_active && isSafeHttpUrl(card.destination_url)) {
       after(async () => {
-        const bgSupabase = getPublicSupabase();
-        if (bgSupabase) {
-          await bgSupabase.rpc("increment_card_scan", { card_slug: slug });
+        try {
+          const bgSupabase = getPublicSupabase();
+          if (bgSupabase) {
+            await bgSupabase.rpc("increment_card_scan", { card_slug: slug });
+          }
+        } catch {
+          // Ignore non-fatal scan counter errors
         }
       });
 

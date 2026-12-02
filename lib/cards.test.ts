@@ -18,8 +18,9 @@ test("sanitizeSlug strips unsafe characters and normalizes spaces", () => {
 });
 
 test("generateCardSlug avoids reserved paths and formats suffixes", () => {
-  const reserved = generateCardSlug("dashboard");
-  assert.match(reserved, /^card-\d{3}$/);
+  assert.match(generateCardSlug("dashboard"), /^card-\d{3}$/);
+  assert.match(generateCardSlug("tracker"), /^card-\d{3}$/);
+  assert.match(generateCardSlug("settings"), /^card-\d{3}$/);
 
   const named = generateCardSlug("Royal Dental Clinic");
   assert.match(named, /^royal-dental-clinic-\d{3}$/);

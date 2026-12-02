@@ -45,13 +45,14 @@ create trigger cards_set_updated_at
 -- 2. Row-Level Security (RLS) on public.cards
 alter table public.cards enable row level security;
 
--- Public read access so /[slug] redirect route works for anyone scanning/tapping
+-- Owners can read only their own cards (prevents anonymous enumeration / PII leaks)
 drop policy if exists "Public can read cards by slug" on public.cards;
-create policy "Public can read cards by slug"
+drop policy if exists "Authenticated users can read own cards" on public.cards;
+create policy "Authenticated users can read own cards"
   on public.cards
   for select
-  to anon, authenticated
-  using (true);
+  to authenticated
+  using ((select auth.uid()) = user_id);
 
 -- Authenticated resellers can insert only their own cards
 drop policy if exists "Authenticated users can insert own cards" on public.cards;
@@ -78,7 +79,28 @@ create policy "Authenticated users can delete own cards"
   to authenticated
   using ((select auth.uid()) = user_id);
 
--- 3. Atomic scan counter RPC for public /[slug] redirects
+-- 3. Minimal public RPCs for /[slug] redirects (no client_phone/user_id exposure)
+create or replace function public.resolve_card_destination(card_slug text)
+returns table(destination_url text, is_active boolean)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  return query
+  select
+    case when c.is_active then c.destination_url else '' end as destination_url,
+    c.is_active
+  from public.cards c
+  where c.slug = card_slug
+  limit 1;
+end;
+$$;
+
+revoke all on function public.resolve_card_destination(text) from public;
+grant execute on function public.resolve_card_destination(text) to anon, authenticated;
+
+-- Atomic scan counter RPC for public /[slug] redirects
 -- Runs as SECURITY DEFINER so anonymous scanners can increment scan_count
 -- without exposing direct UPDATE privileges on public.cards.
 create or replace function public.increment_card_scan(card_slug text)
@@ -105,7 +127,7 @@ values (
   'business-logos',
   true,
   5242880,
-  array['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml']
+  array['image/png', 'image/jpeg', 'image/webp']
 )
 on conflict (id) do update
 set

@@ -97,6 +97,7 @@ export function EditCardModal({
           is_active: isActive,
         })
         .eq("id", card.id)
+        .eq("user_id", userId)
         .select()
         .single();
 

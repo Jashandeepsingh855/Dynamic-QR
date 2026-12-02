@@ -131,7 +131,8 @@ export function DashboardClient({
       const { error } = await supabase
         .from("cards")
         .update({ is_active: nextActive })
-        .eq("id", card.id);
+        .eq("id", card.id)
+        .eq("user_id", userId);
       if (error) throw error;
       showToast(
         nextActive
@@ -184,7 +185,11 @@ export function DashboardClient({
     setDeletingId(card.id);
     try {
       const supabase = createClient();
-      const { error } = await supabase.from("cards").delete().eq("id", card.id);
+      const { error } = await supabase
+        .from("cards")
+        .delete()
+        .eq("id", card.id)
+        .eq("user_id", userId);
       if (error) throw error;
       setCards((prev) => prev.filter((c) => c.id !== card.id));
       showToast(`Deleted ${card.business_name}.`);

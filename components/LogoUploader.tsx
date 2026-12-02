@@ -12,12 +12,11 @@ interface LogoUploaderProps {
 }
 
 const MAX_BYTES = 5 * 1024 * 1024;
-const ALLOWED_TYPES = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-  "image/svg+xml",
-]);
+const MIME_TO_EXT: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+};
 
 export function LogoUploader({ value, onChange, userId }: LogoUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -26,8 +25,9 @@ export function LogoUploader({ value, onChange, userId }: LogoUploaderProps) {
   const { showToast } = useToast();
 
   async function handleFile(file: File) {
-    if (!ALLOWED_TYPES.has(file.type)) {
-      showToast("Please upload a PNG, JPG, WebP, or SVG logo.", "error");
+    const safeExt = MIME_TO_EXT[file.type];
+    if (!safeExt) {
+      showToast("Please upload a PNG, JPG, or WebP logo.", "error");
       return;
     }
     if (file.size > MAX_BYTES) {
@@ -38,13 +38,13 @@ export function LogoUploader({ value, onChange, userId }: LogoUploaderProps) {
     setUploading(true);
     try {
       const supabase = createClient();
-      const ext = file.name.split(".").pop()?.toLowerCase() || "png";
-      const safeName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const safeName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
       const path = `${userId}/${safeName}`;
 
       const { error: uploadError } = await supabase.storage
         .from("business-logos")
         .upload(path, file, {
+          contentType: file.type,
           cacheControl: "3600",
           upsert: true,
         });
@@ -78,7 +78,7 @@ export function LogoUploader({ value, onChange, userId }: LogoUploaderProps) {
       <input
         ref={inputRef}
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/svg+xml"
+        accept="image/png,image/jpeg,image/webp"
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
@@ -165,7 +165,7 @@ export function LogoUploader({ value, onChange, userId }: LogoUploaderProps) {
             </p>
             <p className="text-xs text-slate-500 inline-flex items-center gap-1">
               <ImageIcon className="w-3.5 h-3.5" />
-              PNG, JPG, WebP, or SVG • Max 5 MB • Centered inside QR badge
+              PNG, JPG, or WebP • Max 5 MB • Centered inside QR badge
             </p>
           </div>
         </div>
