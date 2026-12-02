@@ -24,6 +24,7 @@ import {
   computeMonthlySalesBreakdown,
   computeServicePendingSummary,
   formatInr,
+  formatInvoiceDate,
   type InvoiceRecord,
 } from "@/lib/billing";
 import { loadInvoices } from "@/lib/billing-store";
@@ -652,6 +653,14 @@ export function DashboardClient({
                     <strong className="text-slate-900">
                       {formatInr(row.pendingBalance)}
                     </strong>
+                  </p>
+                  <p className="font-mono text-[11px] text-slate-400">
+                    Next delivery:{" "}
+                    <span className="text-slate-700 font-medium">
+                      {row.nextDeliveryDate
+                        ? formatInvoiceDate(row.nextDeliveryDate)
+                        : "None scheduled"}
+                    </span>
                   </p>
                 </div>
               );

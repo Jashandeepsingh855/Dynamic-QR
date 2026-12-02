@@ -80,6 +80,7 @@ create table if not exists public.invoices (
   total_amount numeric(12,2) not null default 0,
   advance_amount numeric(12,2) not null default 0,
   balance_due numeric(12,2) not null default 0,
+  payment_reference text,
   status text not null default 'unpaid',
   payment_status text not null default 'unpaid',
   delivery_status text not null default 'pending',
@@ -97,6 +98,7 @@ alter table public.invoices add column if not exists delivery_date date;
 alter table public.invoices add column if not exists primary_service_category text not null default 'mixed';
 alter table public.invoices add column if not exists advance_amount numeric(12,2) not null default 0;
 alter table public.invoices add column if not exists balance_due numeric(12,2) not null default 0;
+alter table public.invoices add column if not exists payment_reference text;
 alter table public.invoices add column if not exists payment_status text not null default 'unpaid';
 alter table public.invoices add column if not exists delivery_status text not null default 'pending';
 

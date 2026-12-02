@@ -15,17 +15,23 @@ import {
   Loader2,
   Copy,
   BarChart3,
+  Eye,
+  X,
+  MessageSquare,
 } from "lucide-react";
 import {
   DELIVERY_STATUS_LABELS,
   EMPTY_BILLING_PROFILE,
   PAYMENT_STATUS_LABELS,
   PRIMARY_CATEGORY_LABELS,
+  SERVICE_CATEGORY_LABELS,
+  buildUpiPaymentUri,
   buildWhatsAppSummary,
   computeMonthlySalesBreakdown,
   computePaymentSummary,
   formatInr,
   formatInvoiceDate,
+  type BillingProfile,
   type DeliveryStatus,
   type InvoiceRecord,
   type PaymentStatus,
@@ -33,10 +39,12 @@ import {
 } from "@/lib/billing";
 import {
   deleteInvoiceById,
+  loadBillingProfile,
   loadInvoices,
   updateInvoiceTracking,
 } from "@/lib/billing-store";
 import { AppShell } from "./AppShell";
+import { QrCodePreview } from "./QrCodePreview";
 import { useToast } from "./ToastProvider";
 
 interface BillsListClientProps {
@@ -45,6 +53,7 @@ interface BillsListClientProps {
 }
 
 const PAYMENT_STYLES: Record<PaymentStatus, string> = {
+  draft: "bg-slate-100 text-slate-600 border-slate-200",
   unpaid: "bg-slate-100 text-slate-700 border-slate-200",
   advance_paid: "bg-blue-50 text-blue-700 border-blue-200",
   paid: "bg-emerald-50 text-emerald-700 border-emerald-200",
@@ -61,6 +70,9 @@ const DELIVERY_STYLES: Record<DeliveryStatus, string> = {
 export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
   const { showToast } = useToast();
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
+  const [brandProfile, setBrandProfile] = useState<BillingProfile>(
+    EMPTY_BILLING_PROFILE
+  );
   const [loading, setLoading] = useState(true);
   const [storageMode, setStorageMode] = useState<"supabase" | "local">("supabase");
 
@@ -72,19 +84,48 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
   const [dateTo, setDateTo] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [advanceInput, setAdvanceInput] = useState<string>("");
+  const [refInput, setRefInput] = useState<string>("");
+  const [savingDrawer, setSavingDrawer] = useState(false);
+
   useEffect(() => {
     let active = true;
     void (async () => {
-      const res = await loadInvoices(userId);
+      const [invRes, profRes] = await Promise.all([
+        loadInvoices(userId),
+        loadBillingProfile(userId),
+      ]);
       if (!active) return;
-      setInvoices(res.invoices);
-      setStorageMode(res.source);
+      setInvoices(invRes.invoices);
+      setBrandProfile(profRes.profile);
+      setStorageMode(invRes.source);
       setLoading(false);
     })();
     return () => {
       active = false;
     };
   }, [userId]);
+
+  const selectedInvoice = useMemo(
+    () => invoices.find((i) => i.id === selectedId) ?? null,
+    [invoices, selectedId]
+  );
+
+  function openDetailDrawer(inv: InvoiceRecord) {
+    setSelectedId(inv.id ?? null);
+    setAdvanceInput(String(inv.advance_amount ?? 0));
+    setRefInput(inv.payment_reference ?? "");
+  }
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSelectedId(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedId]);
 
   const stats = useMemo(() => {
     const totalCount = invoices.length;
@@ -134,7 +175,7 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
     const nextAdvance =
       next === "paid"
         ? inv.total_amount
-        : next === "unpaid"
+        : next === "unpaid" || next === "draft"
         ? 0
         : inv.advance_amount;
     const summary = computePaymentSummary(inv.total_amount, nextAdvance, next);
@@ -145,12 +186,42 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
     };
 
     setInvoices((prev) =>
-      prev.map((i) =>
-        i.id === inv.id ? { ...i, ...patch, status: next } : i
-      )
+      prev.map((i) => (i.id === inv.id ? { ...i, ...patch, status: next } : i))
     );
+    if (selectedId === inv.id) {
+      setAdvanceInput(String(summary.advance_amount));
+    }
     await updateInvoiceTracking(userId, inv, patch);
     showToast(`Updated ${inv.invoice_number} payment to ${PAYMENT_STATUS_LABELS[next]}.`);
+  }
+
+  async function handleRecordAdvance(inv: InvoiceRecord) {
+    if (!inv.id) return;
+    const parsedAdvance = Number(advanceInput) || 0;
+    const summary = computePaymentSummary(inv.total_amount, parsedAdvance);
+    const patch = {
+      advance_amount: summary.advance_amount,
+      balance_due: summary.balance_due,
+      payment_status: summary.payment_status,
+      payment_reference: refInput.trim(),
+    };
+
+    setSavingDrawer(true);
+    try {
+      setInvoices((prev) =>
+        prev.map((i) =>
+          i.id === inv.id ? { ...i, ...patch, status: summary.payment_status } : i
+        )
+      );
+      await updateInvoiceTracking(userId, inv, patch);
+      showToast(
+        `Saved payment update for ${inv.invoice_number} (Due: ${formatInr(
+          summary.balance_due
+        )}).`
+      );
+    } finally {
+      setSavingDrawer(false);
+    }
   }
 
   async function handleDeliveryChange(inv: InvoiceRecord, next: DeliveryStatus) {
@@ -162,18 +233,37 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
     showToast(`Updated ${inv.invoice_number} delivery to ${DELIVERY_STATUS_LABELS[next]}.`);
   }
 
+  function getEffectiveProfile(inv: InvoiceRecord): BillingProfile {
+    const snap = inv.brand_snapshot;
+    if (snap && (snap.upi_id || snap.brand_name)) {
+      return { ...brandProfile, ...snap };
+    }
+    return brandProfile;
+  }
+
   async function handleCopyWhatsApp(inv: InvoiceRecord) {
     const text = buildWhatsAppSummary(
       inv,
       inv.items ?? [],
-      inv.brand_snapshot ?? EMPTY_BILLING_PROFILE
+      getEffectiveProfile(inv)
     );
     try {
       await navigator.clipboard.writeText(text);
-      showToast(`Copied WhatsApp summary for ${inv.invoice_number}.`);
+      showToast(`Copied WhatsApp reminder for ${inv.invoice_number}.`);
     } catch {
       showToast("Could not copy to clipboard.", "error");
     }
+  }
+
+  function handleSendWhatsApp(inv: InvoiceRecord) {
+    const text = buildWhatsAppSummary(
+      inv,
+      inv.items ?? [],
+      getEffectiveProfile(inv)
+    );
+    const digits = inv.client_phone.replace(/[^\d]/g, "");
+    const base = digits ? `https://wa.me/${digits}` : "https://wa.me/";
+    window.open(`${base}?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
   }
 
   async function handleDelete(inv: InvoiceRecord) {
@@ -185,11 +275,24 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
     try {
       await deleteInvoiceById(userId, inv.id);
       setInvoices((prev) => prev.filter((i) => i.id !== inv.id));
+      if (selectedId === inv.id) setSelectedId(null);
       showToast(`Deleted ${inv.invoice_number}.`);
     } finally {
       setDeletingId(null);
     }
   }
+
+  const drawerProfile = selectedInvoice
+    ? getEffectiveProfile(selectedInvoice)
+    : brandProfile;
+  const drawerUpiUri = selectedInvoice
+    ? buildUpiPaymentUri({
+        upiId: drawerProfile.upi_id,
+        payeeName: drawerProfile.brand_name,
+        amount: selectedInvoice.balance_due,
+        invoiceNumber: selectedInvoice.invoice_number,
+      })
+    : null;
 
   return (
     <AppShell
@@ -202,7 +305,7 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <span className="px-2 py-0.5 rounded border border-slate-200 bg-white text-slate-700 font-mono text-[10px] font-semibold uppercase tracking-wide">
-                Billing &amp; Sales Analytics
+                A–Z Agency Tracker
               </span>
               <span className="text-slate-500 text-xs flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
@@ -210,11 +313,12 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
               </span>
             </div>
             <h1 className="font-heading text-2xl sm:text-[26px] font-bold text-slate-900 tracking-tight">
-              Client Invoices, Tracking &amp; Monthly Sales
+              Client Tracker &amp; Monthly Sales Hub
             </h1>
             <p className="text-sm text-slate-500 max-w-2xl">
-              Track advance payments, balances due, manufacturing/delivery dates,
-              and monthly revenue by service category.
+              Track every project from client onboarding and manufacturing dates
+              through advance payments, UPI balance collection, and monthly
+              service earnings.
             </p>
           </div>
 
@@ -223,7 +327,7 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-all shrink-0"
           >
             <FilePlus2 className="w-4 h-4" />
-            <span>Generate New Bill</span>
+            <span>Open Invoice Maker</span>
           </Link>
         </div>
 
@@ -245,7 +349,7 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
           <div className="bg-white rounded-xl p-4 border border-slate-200 flex flex-col justify-between">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-slate-500">
-                Total Bills Generated
+                Total Bills Tracked
               </span>
               <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-100 text-[#2563EB] flex items-center justify-center">
                 <Receipt className="w-4 h-4" />
@@ -328,6 +432,7 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
               className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700"
             >
               <option value="all">Payment: All</option>
+              <option value="draft">Draft</option>
               <option value="unpaid">Unpaid</option>
               <option value="advance_paid">Advance Paid</option>
               <option value="paid">Paid</option>
@@ -386,7 +491,7 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
           {loading ? (
             <div className="py-16 flex items-center justify-center gap-2 text-xs text-slate-500">
               <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Loading invoices...</span>
+              <span>Loading tracker records...</span>
             </div>
           ) : filtered.length === 0 ? (
             <div className="py-16 px-6 text-center space-y-3">
@@ -396,12 +501,12 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
               <div className="space-y-1">
                 <h2 className="font-heading text-base font-bold text-slate-900">
                   {invoices.length === 0
-                    ? "No invoices generated yet"
-                    : "No matching invoices"}
+                    ? "No invoices tracked yet"
+                    : "No matching records"}
                 </h2>
                 <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                  Create a tri-fold bill with live UPI QR, advance tracking, and
-                  delivery dates.
+                  Generate your first bill in the Invoice Maker to start tracking
+                  payments, delivery schedules, and monthly sales.
                 </p>
               </div>
               <Link
@@ -430,12 +535,18 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
                   {filtered.map((inv) => (
                     <tr key={inv.id} className="hover:bg-slate-50/70 transition-colors">
                       <td className="py-3 px-4">
-                        <p className="font-mono text-xs font-bold text-slate-900">
+                        <button
+                          type="button"
+                          onClick={() => openDetailDrawer(inv)}
+                          className="font-mono text-xs font-bold text-[#2563EB] hover:underline text-left"
+                        >
                           {inv.invoice_number}
-                        </p>
-                        <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[9px] text-slate-600 font-semibold">
-                          {inv.doc_type}
-                        </span>
+                        </button>
+                        <div>
+                          <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[9px] text-slate-600 font-semibold">
+                            {inv.doc_type}
+                          </span>
+                        </div>
                       </td>
                       <td className="py-3 px-4">
                         <p className="text-[13px] font-semibold text-slate-900">
@@ -522,20 +633,39 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => openDetailDrawer(inv)}
+                            title="Open A-to-Z Tracker Details"
+                            className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
+                          >
+                            <Eye className="w-3 h-3" />
+                            <span>Details</span>
+                          </button>
+                          {inv.payment_status !== "paid" && (
+                            <button
+                              type="button"
+                              onClick={() => void handlePaymentChange(inv, "paid")}
+                              title="Mark Fully Paid"
+                              className="px-2 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-semibold transition-colors"
+                            >
+                              Mark Paid
+                            </button>
+                          )}
                           <Link
                             href={`/bills/new?id=${inv.id}&view=invoice`}
-                            className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
+                            title="View 3-Page PDF"
+                            className="p-1.5 rounded-md text-slate-500 hover:text-[#2563EB] hover:bg-blue-50 transition-colors"
                           >
-                            <span>View / PDF</span>
-                            <ExternalLink className="w-3 h-3" />
+                            <ExternalLink className="w-3.5 h-3.5" />
                           </Link>
                           <button
                             type="button"
                             onClick={() => void handleCopyWhatsApp(inv)}
-                            title="Copy WhatsApp Summary"
+                            title="Copy WhatsApp Reminder"
                             className="p-1.5 rounded-md text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors"
                           >
-                            <Copy className="w-4 h-4" />
+                            <Copy className="w-3.5 h-3.5" />
                           </button>
                           <button
                             type="button"
@@ -545,9 +675,9 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
                             className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
                           >
                             {deletingId === inv.id ? (
-                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
                             ) : (
-                              <Trash2 className="w-4 h-4" />
+                              <Trash2 className="w-3.5 h-3.5" />
                             )}
                           </button>
                         </div>
@@ -572,7 +702,7 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
                   Monthly Sales &amp; Service Breakdown
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Aggregated automatically from your saved billing records
+                  Aggregated automatically from saved invoices and line items
                 </p>
               </div>
             </div>
@@ -633,6 +763,292 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
           )}
         </section>
       </div>
+
+      {/* A-to-Z Record Detail Slide-Over Drawer */}
+      {selectedInvoice && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-lenis-prevent
+          className="fixed inset-0 z-50 flex justify-end bg-slate-950/60 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedId(null);
+          }}
+        >
+          <div className="w-full max-w-xl bg-white h-full overflow-y-auto shadow-2xl border-l border-slate-200 flex flex-col">
+            {/* Drawer Header */}
+            <div className="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-4 sticky top-0 bg-white z-10">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-sm font-bold text-slate-900">
+                    {selectedInvoice.invoice_number}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full border font-mono text-[10px] font-semibold ${
+                      PAYMENT_STYLES[selectedInvoice.payment_status]
+                    }`}
+                  >
+                    {PAYMENT_STATUS_LABELS[selectedInvoice.payment_status]}
+                  </span>
+                </div>
+                <h2 className="font-heading text-lg font-bold text-slate-900 mt-0.5">
+                  {selectedInvoice.client_name}
+                </h2>
+                {selectedInvoice.project_title && (
+                  <p className="text-xs text-slate-500">
+                    {selectedInvoice.project_title}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedId(null)}
+                aria-label="Close tracker drawer"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5 flex-1 text-xs">
+              {/* Client & Reference */}
+              <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                <div>
+                  <span className="text-slate-400 block">Phone / WhatsApp</span>
+                  <span className="font-medium text-slate-900">
+                    {selectedInvoice.client_phone || "—"}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block">Email</span>
+                  <span className="font-medium text-slate-900 break-all">
+                    {selectedInvoice.client_email || "—"}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block">Address / GSTIN</span>
+                  <span className="font-medium text-slate-900">
+                    {[selectedInvoice.client_address, selectedInvoice.client_gstin]
+                      .filter(Boolean)
+                      .join(" • ") || "—"}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block">Linked Card Slug</span>
+                  <span className="font-mono font-semibold text-slate-900">
+                    {selectedInvoice.linked_card_slug
+                      ? `/${selectedInvoice.linked_card_slug}`
+                      : "None"}
+                  </span>
+                </div>
+              </div>
+
+              {/* Dates & Delivery Status */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 font-mono text-[11px]">
+                <div>
+                  <span className="text-slate-400 block font-sans">Issued</span>
+                  <span className="font-semibold text-slate-900">
+                    {formatInvoiceDate(selectedInvoice.issue_date)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block font-sans">Start / Mfg</span>
+                  <span className="font-semibold text-slate-900">
+                    {formatInvoiceDate(selectedInvoice.start_date)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block font-sans">Due</span>
+                  <span className="font-semibold text-slate-900">
+                    {formatInvoiceDate(selectedInvoice.due_date)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block font-sans">Delivery</span>
+                  <span className="font-semibold text-slate-900">
+                    {formatInvoiceDate(selectedInvoice.delivery_date)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Itemized Services */}
+              <div className="border border-slate-200 rounded-xl overflow-hidden">
+                <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 font-semibold text-slate-800">
+                  Itemized Services ({PRIMARY_CATEGORY_LABELS[selectedInvoice.primary_service_category]})
+                </div>
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-500 font-mono text-[10px] uppercase">
+                      <th className="py-2 px-3">Service</th>
+                      <th className="py-2 px-2 text-center">Qty</th>
+                      <th className="py-2 px-3 text-right">Rate</th>
+                      <th className="py-2 px-3 text-right">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {(selectedInvoice.items ?? []).map((item, i) => (
+                      <tr key={i}>
+                        <td className="py-2 px-3">
+                          <p className="font-medium text-slate-900">
+                            {item.description}
+                          </p>
+                          <span className="text-[10px] text-slate-400">
+                            {SERVICE_CATEGORY_LABELS[item.service_category]}
+                          </span>
+                        </td>
+                        <td className="py-2 px-2 text-center font-mono">
+                          {item.quantity}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono">
+                          {formatInr(item.unit_rate)}
+                        </td>
+                        <td className="py-2 px-3 text-right font-mono font-semibold">
+                          {formatInr(item.line_total)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className="p-3 bg-slate-50 border-t border-slate-200 space-y-1 text-right font-mono">
+                  <p className="text-slate-600">
+                    Subtotal: {formatInr(selectedInvoice.subtotal)}
+                    {selectedInvoice.gst_enabled
+                      ? ` • GST (${selectedInvoice.gst_rate}%): ${formatInr(
+                          selectedInvoice.tax_amount
+                        )}`
+                      : ""}
+                  </p>
+                  <p className="text-sm font-bold text-slate-900">
+                    Total: {formatInr(selectedInvoice.total_amount)} • Paid:{" "}
+                    {formatInr(selectedInvoice.advance_amount)} • Due:{" "}
+                    <span className="text-amber-700">
+                      {formatInr(selectedInvoice.balance_due)}
+                    </span>
+                  </p>
+                </div>
+              </div>
+
+              {/* Record Advance & Payment Settlement + Live UPI QR */}
+              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
+                <p className="font-heading text-sm font-bold text-slate-900">
+                  Payment &amp; Balance Settlement
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-semibold text-slate-700">
+                      Advance / Paid Amount (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={advanceInput}
+                      onChange={(e) => setAdvanceInput(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-semibold text-slate-700">
+                      Payment Reference / UTR
+                    </label>
+                    <input
+                      type="text"
+                      value={refInput}
+                      onChange={(e) => setRefInput(e.target.value)}
+                      placeholder="UTR / Cash / Bank Ref"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={savingDrawer}
+                    onClick={() => void handleRecordAdvance(selectedInvoice)}
+                    className="px-3.5 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    {savingDrawer && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>Save Advance / Balance</span>
+                  </button>
+                  {selectedInvoice.payment_status !== "paid" && (
+                    <button
+                      type="button"
+                      onClick={() => void handlePaymentChange(selectedInvoice, "paid")}
+                      className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                    >
+                      Mark Fully Paid
+                    </button>
+                  )}
+                </div>
+
+                {/* Live Balance UPI QR */}
+                <div className="pt-2 border-t border-slate-200 flex items-center gap-4">
+                  {selectedInvoice.balance_due <= 0 ? (
+                    <div className="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold inline-flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                      <span>Settled — ₹0 Balance Due</span>
+                    </div>
+                  ) : drawerUpiUri ? (
+                    <>
+                      <div className="p-2 bg-white rounded-lg border border-slate-200">
+                        <QrCodePreview
+                          url={drawerUpiUri}
+                          color="#0F172A"
+                          dotStyle="square"
+                          cornerStyle="square"
+                          size={88}
+                          showLogo={false}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <p className="font-semibold text-slate-900">
+                          Scan to pay {formatInr(selectedInvoice.balance_due)}
+                        </p>
+                        <p className="font-mono text-[11px] text-slate-600">
+                          UPI: {drawerProfile.upi_id}
+                        </p>
+                      </div>
+                    </>
+                  ) : (
+                    <p className="text-[11px] text-slate-500">
+                      Add your UPI ID in the Invoice Maker&apos;s Brand &amp; Payment
+                      tab to generate a live balance-due UPI QR here.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* WhatsApp Reminder & Invoice Link */}
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => handleSendWhatsApp(selectedInvoice)}
+                  className="px-3.5 py-2 rounded-lg bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  <span>Send WhatsApp Reminder</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyWhatsApp(selectedInvoice)}
+                  className="px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copy Reminder</span>
+                </button>
+                <Link
+                  href={`/bills/new?id=${selectedInvoice.id}&view=invoice`}
+                  className="px-3.5 py-2 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 ml-auto"
+                >
+                  <span>Open 3-Page Invoice / PDF</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </AppShell>
   );
 }

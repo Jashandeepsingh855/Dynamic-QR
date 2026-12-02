@@ -6,7 +6,12 @@ export type ServiceCategory =
   | "other";
 
 export type PrimaryServiceFilter = ServiceCategory | "mixed";
-export type PaymentStatus = "unpaid" | "advance_paid" | "paid" | "overdue";
+export type PaymentStatus =
+  | "draft"
+  | "unpaid"
+  | "advance_paid"
+  | "paid"
+  | "overdue";
 export type DeliveryStatus = "pending" | "in_progress" | "delivered" | "completed";
 export type InvoiceDocType = "INVOICE" | "ESTIMATE" | "RECEIPT";
 
@@ -70,6 +75,7 @@ export interface InvoiceRecord {
   total_amount: number;
   advance_amount: number;
   balance_due: number;
+  payment_reference: string;
   status: string;
   payment_status: PaymentStatus;
   delivery_status: DeliveryStatus;
@@ -95,6 +101,7 @@ export const PRIMARY_CATEGORY_LABELS: Record<PrimaryServiceFilter, string> = {
 };
 
 export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
+  draft: "Draft",
   unpaid: "Unpaid",
   advance_paid: "Advance Paid",
   paid: "Paid",
@@ -214,6 +221,7 @@ export function createEmptyInvoice(
     total_amount: 0,
     advance_amount: 0,
     balance_due: 0,
+    payment_reference: "",
     status: "unpaid",
     payment_status: "unpaid",
     delivery_status: "pending",
@@ -287,6 +295,8 @@ export function computePaymentSummary(
     payment_status = "overdue";
   } else if (clampedAdvance > 0) {
     payment_status = "advance_paid";
+  } else if (currentStatus === "draft") {
+    payment_status = "draft";
   } else {
     payment_status = "unpaid";
   }
@@ -484,14 +494,19 @@ export function computeMonthlySalesBreakdown(
 export function computeServicePendingSummary(invoices: InvoiceRecord[]) {
   const summary: Record<
     PrimaryServiceFilter,
-    { activeCount: number; pendingBalance: number; totalCount: number }
+    {
+      activeCount: number;
+      pendingBalance: number;
+      totalCount: number;
+      nextDeliveryDate: string | null;
+    }
   > = {
-    video_editing: { activeCount: 0, pendingBalance: 0, totalCount: 0 },
-    web_menu: { activeCount: 0, pendingBalance: 0, totalCount: 0 },
-    qr_nfc: { activeCount: 0, pendingBalance: 0, totalCount: 0 },
-    branding: { activeCount: 0, pendingBalance: 0, totalCount: 0 },
-    mixed: { activeCount: 0, pendingBalance: 0, totalCount: 0 },
-    other: { activeCount: 0, pendingBalance: 0, totalCount: 0 },
+    video_editing: { activeCount: 0, pendingBalance: 0, totalCount: 0, nextDeliveryDate: null },
+    web_menu: { activeCount: 0, pendingBalance: 0, totalCount: 0, nextDeliveryDate: null },
+    qr_nfc: { activeCount: 0, pendingBalance: 0, totalCount: 0, nextDeliveryDate: null },
+    branding: { activeCount: 0, pendingBalance: 0, totalCount: 0, nextDeliveryDate: null },
+    mixed: { activeCount: 0, pendingBalance: 0, totalCount: 0, nextDeliveryDate: null },
+    other: { activeCount: 0, pendingBalance: 0, totalCount: 0, nextDeliveryDate: null },
   };
 
   for (const inv of invoices) {
@@ -505,6 +520,13 @@ export function computeServicePendingSummary(invoices: InvoiceRecord[]) {
     if (isPending) {
       bucket.activeCount += 1;
       bucket.pendingBalance += Number(inv.balance_due || 0);
+      const delDate = inv.delivery_date || inv.due_date || "";
+      if (
+        delDate &&
+        (!bucket.nextDeliveryDate || delDate < bucket.nextDeliveryDate)
+      ) {
+        bucket.nextDeliveryDate = delDate;
+      }
     }
   }
 

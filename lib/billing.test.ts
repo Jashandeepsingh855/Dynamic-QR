@@ -4,6 +4,7 @@ import {
   computeLineTotal,
   computeInvoiceTotals,
   computePaymentSummary,
+  computeServicePendingSummary,
   derivePrimaryServiceCategory,
   buildUpiPaymentUri,
   computeMonthlySalesBreakdown,
@@ -116,6 +117,27 @@ test("computeMonthlySalesBreakdown aggregates monthly totals and per-service ear
   assert.equal(breakdown[0].balanceDue, 6000);
   assert.equal(breakdown[0].byCategory.video_editing, 6000);
   assert.equal(breakdown[0].byCategory.qr_nfc, 4000);
+});
+
+test("computeServicePendingSummary tracks active jobs and earliest upcoming delivery date", () => {
+  const invA = {
+    ...createEmptyInvoice(undefined, "INV-A"),
+    primary_service_category: "video_editing" as const,
+    delivery_date: "2026-12-10",
+    balance_due: 2500,
+    delivery_status: "in_progress" as const,
+  };
+  const invB = {
+    ...createEmptyInvoice(undefined, "INV-B"),
+    primary_service_category: "video_editing" as const,
+    delivery_date: "2026-12-05",
+    balance_due: 1500,
+    delivery_status: "pending" as const,
+  };
+  const summary = computeServicePendingSummary([invA, invB]);
+  assert.equal(summary.video_editing.activeCount, 2);
+  assert.equal(summary.video_editing.pendingBalance, 4000);
+  assert.equal(summary.video_editing.nextDeliveryDate, "2026-12-05");
 });
 
 test("formatInr and formatInvoiceDate format cleanly", () => {

@@ -102,6 +102,7 @@ function normalizeInvoiceRow(row: Record<string, unknown>): InvoiceRecord {
     client_gstin: (row.client_gstin as string) ?? "",
     linked_card_slug: (row.linked_card_slug as string) ?? "",
     notes: (row.notes as string) ?? "",
+    payment_reference: (row.payment_reference as string) ?? "",
     primary_service_category: primaryCat,
     advance_amount: summary.advance_amount,
     balance_due:
@@ -317,6 +318,7 @@ export async function saveInvoice(
       total_amount: invoice.total_amount,
       advance_amount: invoice.advance_amount,
       balance_due: invoice.balance_due,
+      payment_reference: invoice.payment_reference.trim() || null,
       status: invoice.payment_status,
       payment_status: invoice.payment_status,
       delivery_status: invoice.delivery_status,
@@ -403,6 +405,7 @@ export async function updateInvoiceTracking(
     delivery_status?: DeliveryStatus;
     advance_amount?: number;
     balance_due?: number;
+    payment_reference?: string;
   }
 ): Promise<"supabase" | "local"> {
   if (!invoice.id) return "local";

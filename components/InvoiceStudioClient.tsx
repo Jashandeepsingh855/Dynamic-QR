@@ -954,19 +954,39 @@ export function InvoiceStudioClient({
                         </div>
                       </div>
 
-                      <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-slate-800">
-                          Extra Invoice Notes (Optional)
-                        </label>
-                        <input
-                          type="text"
-                          value={invoice.notes}
-                          onChange={(e) =>
-                            setInvoice((p) => ({ ...p, notes: e.target.value }))
-                          }
-                          placeholder="e.g. All deliverables shared digitally via Google Drive."
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
-                        />
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="space-y-1.5">
+                          <label className="block text-xs font-semibold text-slate-800">
+                            Payment Reference / UTR (Optional)
+                          </label>
+                          <input
+                            type="text"
+                            value={invoice.payment_reference}
+                            onChange={(e) =>
+                              setInvoice((p) => ({
+                                ...p,
+                                payment_reference: e.target.value,
+                              }))
+                            }
+                            placeholder="e.g. UPI Ref #432198765"
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 font-mono text-xs text-slate-900"
+                          />
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <label className="block text-xs font-semibold text-slate-800">
+                            Extra Invoice Notes (Optional)
+                          </label>
+                          <input
+                            type="text"
+                            value={invoice.notes}
+                            onChange={(e) =>
+                              setInvoice((p) => ({ ...p, notes: e.target.value }))
+                            }
+                            placeholder="e.g. All deliverables shared digitally via Google Drive."
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
+                          />
+                        </div>
                       </div>
                     </div>
                   )}
