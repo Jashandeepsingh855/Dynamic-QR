@@ -20,6 +20,7 @@ import {
   MessageSquare,
   ClipboardCheck,
   Pencil,
+  UserPlus,
 } from "lucide-react";
 import {
   DELIVERY_STATUS_LABELS,
@@ -48,6 +49,10 @@ import {
 } from "@/lib/billing-store";
 import { AppShell } from "./AppShell";
 import { QrCodePreview } from "./QrCodePreview";
+import {
+  TrackerAddJobDrawer,
+  type ExistingClientPreset,
+} from "./TrackerAddJobDrawer";
 import { useToast } from "./ToastProvider";
 
 export type BillsViewMode = "invoices" | "tracker" | "sales";
@@ -105,6 +110,7 @@ export function BillsListClient({
   const [deliveryDateInput, setDeliveryDateInput] = useState<string>("");
   const [slugInput, setSlugInput] = useState<string>("");
   const [savingDrawer, setSavingDrawer] = useState(false);
+  const [showAddDrawer, setShowAddDrawer] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -128,6 +134,27 @@ export function BillsListClient({
     () => invoices.find((i) => i.id === selectedId) ?? null,
     [invoices, selectedId]
   );
+
+  const existingClients = useMemo<ExistingClientPreset[]>(() => {
+    const map = new Map<string, ExistingClientPreset>();
+    for (const inv of invoices) {
+      const name = inv.client_name.trim();
+      if (!name) continue;
+      const key = `${name.toLowerCase()}::${inv.client_phone.trim()}`;
+      if (!map.has(key)) {
+        map.set(key, {
+          key,
+          client_name: name,
+          client_phone: inv.client_phone,
+          client_email: inv.client_email,
+          client_address: inv.client_address,
+          client_gstin: inv.client_gstin,
+          linked_card_slug: inv.linked_card_slug,
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [invoices]);
 
   function openDetailDrawer(inv: InvoiceRecord) {
     setSelectedId(inv.id ?? null);
@@ -393,30 +420,51 @@ export function BillsListClient({
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {mode === "tracker" && (
-              <Link
-                href="/tracker/sales"
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-all"
-              >
-                <BarChart3 className="w-4 h-4" />
-                <span>Monthly Sales &amp; Services</span>
-              </Link>
+              <>
+                <Link
+                  href="/tracker/sales"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-all"
+                >
+                  <BarChart3 className="w-4 h-4" />
+                  <span>Monthly Sales &amp; Services</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setShowAddDrawer(true)}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-all"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  <span>+ Add Client / Job</span>
+                </button>
+              </>
             )}
             {mode === "sales" && (
+              <>
+                <Link
+                  href="/tracker"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-all"
+                >
+                  <ClipboardCheck className="w-4 h-4" />
+                  <span>Job &amp; Payment Tracker</span>
+                </Link>
+                <Link
+                  href="/bills/new"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-all"
+                >
+                  <FilePlus2 className="w-4 h-4" />
+                  <span>New Invoice</span>
+                </Link>
+              </>
+            )}
+            {mode === "invoices" && (
               <Link
-                href="/tracker"
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-all"
+                href="/bills/new"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-all"
               >
-                <ClipboardCheck className="w-4 h-4" />
-                <span>Job &amp; Payment Tracker</span>
+                <FilePlus2 className="w-4 h-4" />
+                <span>New Invoice</span>
               </Link>
             )}
-            <Link
-              href="/bills/new"
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-all"
-            >
-              <FilePlus2 className="w-4 h-4" />
-              <span>New Invoice</span>
-            </Link>
           </div>
         </div>
 
@@ -610,13 +658,24 @@ export function BillsListClient({
                     : "Create your first 3-page PDF invoice in the Invoice Maker."}
                 </p>
               </div>
-              <Link
-                href="/bills/new"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
-              >
-                <FilePlus2 className="w-4 h-4" />
-                <span>Create New Invoice</span>
-              </Link>
+              {mode === "tracker" ? (
+                <button
+                  type="button"
+                  onClick={() => setShowAddDrawer(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  <span>+ Add Client / Job</span>
+                </button>
+              ) : (
+                <Link
+                  href="/bills/new"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
+                >
+                  <FilePlus2 className="w-4 h-4" />
+                  <span>Create New Invoice</span>
+                </Link>
+              )}
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -812,13 +871,23 @@ export function BillsListClient({
                             </>
                           )}
                           {mode === "tracker" && (
-                            <Link
-                              href={`/bills/new?id=${inv.id}&view=invoice`}
-                              title="View 3-Page PDF"
-                              className="p-1.5 rounded-md text-slate-500 hover:text-[#2563EB] hover:bg-blue-50 transition-colors"
-                            >
-                              <ExternalLink className="w-3.5 h-3.5" />
-                            </Link>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleSendWhatsApp(inv)}
+                                title="Send WhatsApp Payment / Status Summary"
+                                className="p-1.5 rounded-md text-emerald-700 hover:bg-emerald-50 transition-colors"
+                              >
+                                <MessageSquare className="w-3.5 h-3.5" />
+                              </button>
+                              <Link
+                                href={`/bills/new?id=${inv.id}&view=invoice`}
+                                title="View 3-Page PDF"
+                                className="p-1.5 rounded-md text-slate-500 hover:text-[#2563EB] hover:bg-blue-50 transition-colors"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                              </Link>
+                            </>
                           )}
                           <button
                             type="button"
@@ -1330,6 +1399,19 @@ export function BillsListClient({
             </div>
           </div>
         </div>
+      )}
+      {mode === "tracker" && showAddDrawer && (
+        <TrackerAddJobDrawer
+          userId={userId}
+          brandProfile={brandProfile}
+          existingClients={existingClients}
+          onClose={() => setShowAddDrawer(false)}
+          onCreated={(created, source) => {
+            setInvoices((prev) => [created, ...prev]);
+            setStorageMode(source);
+            setShowAddDrawer(false);
+          }}
+        />
       )}
     </AppShell>
   );
