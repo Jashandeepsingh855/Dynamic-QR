@@ -20,6 +20,13 @@ import {
 } from "lucide-react";
 import { Card } from "@/lib/types";
 import { computeDashboardStats } from "@/lib/cards";
+import {
+  computeMonthlySalesBreakdown,
+  computeServicePendingSummary,
+  formatInr,
+  type InvoiceRecord,
+} from "@/lib/billing";
+import { loadInvoices } from "@/lib/billing-store";
 import { createClient } from "@/lib/supabase/client";
 import { downloadPrintReadyQrPng } from "@/lib/qr";
 import { useOrigin } from "@/lib/useOrigin";
@@ -50,6 +57,26 @@ export function DashboardClient({
   const [previewCard, setPreviewCard] = useState<Card | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    void loadInvoices(userId).then((res) => {
+      if (active) setInvoices(res.invoices);
+    });
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  const servicePending = useMemo(
+    () => computeServicePendingSummary(invoices),
+    [invoices]
+  );
+  const latestMonth = useMemo(
+    () => computeMonthlySalesBreakdown(invoices)[0] ?? null,
+    [invoices]
+  );
 
   useEffect(() => {
     if (!previewCard) return;
@@ -563,6 +590,74 @@ export function DashboardClient({
             </div>
           )}
         </div>
+
+        {/* Service-Category & Billing Overview */}
+        <section className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-heading text-base font-bold text-slate-900">
+                Service Categories &amp; Pending Billing Summary
+              </h2>
+              <p className="text-xs text-slate-500">
+                Active work &amp; pending balances across Video Editing, Websites
+                &amp; Menus, and QR/NFC Cards
+                {latestMonth
+                  ? ` • ${latestMonth.monthLabel}: ${formatInr(
+                      latestMonth.totalBilled
+                    )} billed (${formatInr(latestMonth.collectedAmount)} collected)`
+                  : ""}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Link
+                href="/bills"
+                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition-colors"
+              >
+                Monthly Breakdown
+              </Link>
+              <Link
+                href="/bills/new"
+                className="px-3 py-1.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
+              >
+                + Generate Bill
+              </Link>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {(
+              [
+                { key: "video_editing", label: "Video Editing" },
+                { key: "web_menu", label: "Websites & Menus" },
+                { key: "qr_nfc", label: "QR & NFC Cards" },
+                { key: "mixed", label: "Mixed Services" },
+              ] as const
+            ).map((cat) => {
+              const row = servicePending[cat.key];
+              return (
+                <div
+                  key={cat.key}
+                  className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 flex flex-col justify-between gap-1.5"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-800">
+                      {cat.label}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 font-mono text-[10px] font-semibold text-slate-700">
+                      {row.activeCount} active
+                    </span>
+                  </div>
+                  <p className="font-mono text-xs text-slate-500">
+                    Pending due:{" "}
+                    <strong className="text-slate-900">
+                      {formatInr(row.pendingBalance)}
+                    </strong>
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </section>
       </div>
 
       {previewCard && (

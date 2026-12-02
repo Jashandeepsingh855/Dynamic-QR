@@ -3,23 +3,29 @@
 import { createClient } from "@/lib/supabase/client";
 import {
   EMPTY_BILLING_PROFILE,
+  computePaymentSummary,
+  derivePrimaryServiceCategory,
   type BillingProfile,
+  type DeliveryStatus,
   type InvoiceItemInput,
   type InvoiceRecord,
-  type InvoiceStatus,
+  type PaymentStatus,
 } from "./billing";
 
 const PROFILE_KEY = (uid: string) => `tapreview_billing_profile_${uid}`;
 const INVOICES_KEY = (uid: string) => `tapreview_billing_invoices_${uid}`;
 
-function isMissingTableError(err: unknown): boolean {
+function isSchemaMissingError(err: unknown): boolean {
   if (!err || typeof err !== "object") return false;
   const e = err as { code?: string; message?: string };
   return (
     e.code === "PGRST205" ||
+    e.code === "PGRST204" ||
     e.code === "42P01" ||
+    e.code === "42703" ||
     (typeof e.message === "string" &&
       (e.message.includes("Could not find the table") ||
+        e.message.includes("Could not find the") ||
         e.message.includes("does not exist")))
   );
 }
@@ -49,7 +55,9 @@ function readLocalInvoices(userId: string): InvoiceRecord[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(INVOICES_KEY(userId));
-    return raw ? (JSON.parse(raw) as InvoiceRecord[]) : [];
+    return raw
+      ? (JSON.parse(raw) as Record<string, unknown>[]).map(normalizeInvoiceRow)
+      : [];
   } catch {
     return [];
   }
@@ -62,6 +70,46 @@ function writeLocalInvoices(userId: string, invoices: InvoiceRecord[]) {
   } catch {
     // Ignore storage quota errors
   }
+}
+
+function normalizeInvoiceRow(row: Record<string, unknown>): InvoiceRecord {
+  const rawItems = Array.isArray(row.invoice_items)
+    ? (row.invoice_items as InvoiceItemInput[])
+    : Array.isArray(row.items)
+    ? (row.items as InvoiceItemInput[])
+    : [];
+  const items = [...rawItems].sort((a, b) => a.sort_order - b.sort_order);
+
+  const totalAmount = Number(row.total_amount ?? 0);
+  const legacyPaid = row.status === "paid" ? totalAmount : 0;
+  const rawAdvance = Number(row.advance_amount ?? legacyPaid);
+  const rawPayStatus = (row.payment_status ||
+    (row.status === "paid" ? "paid" : row.status === "overdue" ? "overdue" : "unpaid")) as PaymentStatus;
+
+  const summary = computePaymentSummary(totalAmount, rawAdvance, rawPayStatus);
+  const primaryCat =
+    (row.primary_service_category as InvoiceRecord["primary_service_category"]) ||
+    derivePrimaryServiceCategory(items);
+
+  return {
+    ...(row as unknown as InvoiceRecord),
+    due_date: (row.due_date as string) ?? "",
+    start_date: (row.start_date as string) ?? "",
+    delivery_date: (row.delivery_date as string) ?? "",
+    client_email: (row.client_email as string) ?? "",
+    client_phone: (row.client_phone as string) ?? "",
+    client_address: (row.client_address as string) ?? "",
+    client_gstin: (row.client_gstin as string) ?? "",
+    linked_card_slug: (row.linked_card_slug as string) ?? "",
+    notes: (row.notes as string) ?? "",
+    primary_service_category: primaryCat,
+    advance_amount: summary.advance_amount,
+    balance_due:
+      row.balance_due !== undefined ? Number(row.balance_due) : summary.balance_due,
+    payment_status: (row.payment_status as PaymentStatus) || summary.payment_status,
+    delivery_status: (row.delivery_status as DeliveryStatus) || "pending",
+    items,
+  };
 }
 
 export async function loadBillingProfile(userId: string): Promise<{
@@ -77,7 +125,7 @@ export async function loadBillingProfile(userId: string): Promise<{
       .maybeSingle();
 
     if (error) {
-      if (isMissingTableError(error)) {
+      if (isSchemaMissingError(error)) {
         return { profile: readLocalProfile(userId), source: "local" };
       }
       throw error;
@@ -139,7 +187,7 @@ export async function saveBillingProfile(
       .single();
 
     if (error) {
-      if (isMissingTableError(error)) {
+      if (isSchemaMissingError(error)) {
         return { profile, source: "local" };
       }
       throw error;
@@ -150,7 +198,7 @@ export async function saveBillingProfile(
       source: "supabase",
     };
   } catch (err) {
-    if (isMissingTableError(err)) {
+    if (isSchemaMissingError(err)) {
       return { profile, source: "local" };
     }
     throw err;
@@ -170,29 +218,15 @@ export async function loadInvoices(userId: string): Promise<{
       .order("created_at", { ascending: false });
 
     if (error) {
-      if (isMissingTableError(error)) {
+      if (isSchemaMissingError(error)) {
         return { invoices: readLocalInvoices(userId), source: "local" };
       }
       throw error;
     }
 
-    const mapped: InvoiceRecord[] = (data ?? []).map((row) => {
-      const rawItems = Array.isArray(row.invoice_items)
-        ? (row.invoice_items as InvoiceItemInput[])
-        : [];
-      return {
-        ...row,
-        due_date: row.due_date ?? "",
-        client_email: row.client_email ?? "",
-        client_phone: row.client_phone ?? "",
-        client_address: row.client_address ?? "",
-        client_gstin: row.client_gstin ?? "",
-        linked_card_slug: row.linked_card_slug ?? "",
-        notes: row.notes ?? "",
-        items: rawItems.sort((a, b) => a.sort_order - b.sort_order),
-      } as InvoiceRecord;
-    });
-
+    const mapped = (data ?? []).map((row) =>
+      normalizeInvoiceRow(row as Record<string, unknown>)
+    );
     return { invoices: mapped, source: "supabase" };
   } catch {
     return { invoices: readLocalInvoices(userId), source: "local" };
@@ -213,7 +247,7 @@ export async function loadInvoiceById(
       .maybeSingle();
 
     if (error) {
-      if (isMissingTableError(error)) {
+      if (isSchemaMissingError(error)) {
         const local = readLocalInvoices(userId).find((i) => i.id === invoiceId) ?? null;
         return { invoice: local, source: "local" };
       }
@@ -225,21 +259,8 @@ export async function loadInvoiceById(
       return { invoice: local, source: local ? "local" : "supabase" };
     }
 
-    const rawItems = Array.isArray(data.invoice_items)
-      ? (data.invoice_items as InvoiceItemInput[])
-      : [];
     return {
-      invoice: {
-        ...data,
-        due_date: data.due_date ?? "",
-        client_email: data.client_email ?? "",
-        client_phone: data.client_phone ?? "",
-        client_address: data.client_address ?? "",
-        client_gstin: data.client_gstin ?? "",
-        linked_card_slug: data.linked_card_slug ?? "",
-        notes: data.notes ?? "",
-        items: rawItems.sort((a, b) => a.sort_order - b.sort_order),
-      } as InvoiceRecord,
+      invoice: normalizeInvoiceRow(data as Record<string, unknown>),
       source: "supabase",
     };
   } catch {
@@ -277,6 +298,8 @@ export async function saveInvoice(
       doc_type: invoice.doc_type,
       issue_date: invoice.issue_date,
       due_date: invoice.due_date || null,
+      start_date: invoice.start_date || null,
+      delivery_date: invoice.delivery_date || null,
       project_title: invoice.project_title.trim(),
       client_name: invoice.client_name.trim(),
       client_email: invoice.client_email.trim() || null,
@@ -284,19 +307,25 @@ export async function saveInvoice(
       client_address: invoice.client_address.trim() || null,
       client_gstin: invoice.client_gstin.trim() || null,
       linked_card_slug: invoice.linked_card_slug.trim() || null,
+      primary_service_category:
+        invoice.primary_service_category || derivePrimaryServiceCategory(items),
       gst_enabled: invoice.gst_enabled,
       gst_rate: invoice.gst_rate,
       discount_amount: invoice.discount_amount,
       subtotal: invoice.subtotal,
       tax_amount: invoice.tax_amount,
       total_amount: invoice.total_amount,
-      status: invoice.status,
+      advance_amount: invoice.advance_amount,
+      balance_due: invoice.balance_due,
+      status: invoice.payment_status,
+      payment_status: invoice.payment_status,
+      delivery_status: invoice.delivery_status,
       notes: invoice.notes.trim() || null,
       template_id: invoice.template_id || "trifold-agency",
       brand_snapshot: invoice.brand_snapshot ?? EMPTY_BILLING_PROFILE,
     };
 
-    let savedRow: InvoiceRecord;
+    let savedRow: Record<string, unknown>;
 
     if (invoice.id) {
       const { data, error } = await supabase
@@ -307,19 +336,19 @@ export async function saveInvoice(
         .select()
         .single();
       if (error) {
-        if (isMissingTableError(error)) {
+        if (isSchemaMissingError(error)) {
           return { invoice: localSave(), source: "local" };
         }
         throw error;
       }
-      savedRow = data as InvoiceRecord;
+      savedRow = data as Record<string, unknown>;
 
       const { error: delErr } = await supabase
         .from("invoice_items")
         .delete()
-        .eq("invoice_id", savedRow.id!)
+        .eq("invoice_id", savedRow.id as string)
         .eq("user_id", userId);
-      if (delErr && !isMissingTableError(delErr)) throw delErr;
+      if (delErr && !isSchemaMissingError(delErr)) throw delErr;
     } else {
       const { data, error } = await supabase
         .from("invoices")
@@ -327,17 +356,17 @@ export async function saveInvoice(
         .select()
         .single();
       if (error) {
-        if (isMissingTableError(error)) {
+        if (isSchemaMissingError(error)) {
           return { invoice: localSave(), source: "local" };
         }
         throw error;
       }
-      savedRow = data as InvoiceRecord;
+      savedRow = data as Record<string, unknown>;
     }
 
     const itemRows = items.map((item, idx) => ({
       user_id: userId,
-      invoice_id: savedRow.id!,
+      invoice_id: savedRow.id as string,
       sort_order: idx,
       description: item.description.trim() || "Service item",
       service_category: item.service_category,
@@ -351,31 +380,46 @@ export async function saveInvoice(
       const { error: itemsErr } = await supabase
         .from("invoice_items")
         .insert(itemRows);
-      if (itemsErr && !isMissingTableError(itemsErr)) throw itemsErr;
+      if (itemsErr && !isSchemaMissingError(itemsErr)) throw itemsErr;
     }
 
     return {
-      invoice: { ...savedRow, items },
+      invoice: normalizeInvoiceRow({ ...savedRow, items }),
       source: "supabase",
     };
   } catch (err) {
-    if (isMissingTableError(err)) {
+    if (isSchemaMissingError(err)) {
       return { invoice: localSave(), source: "local" };
     }
     throw err;
   }
 }
 
-export async function updateInvoiceStatus(
+export async function updateInvoiceTracking(
   userId: string,
-  invoiceId: string,
-  status: InvoiceStatus
+  invoice: InvoiceRecord,
+  patch: {
+    payment_status?: PaymentStatus;
+    delivery_status?: DeliveryStatus;
+    advance_amount?: number;
+    balance_due?: number;
+  }
 ): Promise<"supabase" | "local"> {
+  if (!invoice.id) return "local";
+
   const localList = readLocalInvoices(userId);
-  if (localList.some((i) => i.id === invoiceId)) {
+  if (localList.some((i) => i.id === invoice.id)) {
     writeLocalInvoices(
       userId,
-      localList.map((i) => (i.id === invoiceId ? { ...i, status } : i))
+      localList.map((i) =>
+        i.id === invoice.id
+          ? {
+              ...i,
+              ...patch,
+              status: patch.payment_status ?? i.status,
+            }
+          : i
+      )
     );
   }
 
@@ -383,11 +427,14 @@ export async function updateInvoiceStatus(
     const supabase = createClient();
     const { error } = await supabase
       .from("invoices")
-      .update({ status })
-      .eq("id", invoiceId)
+      .update({
+        ...patch,
+        ...(patch.payment_status ? { status: patch.payment_status } : {}),
+      })
+      .eq("id", invoice.id)
       .eq("user_id", userId);
     if (error) {
-      if (isMissingTableError(error)) return "local";
+      if (isSchemaMissingError(error)) return "local";
       throw error;
     }
     return "supabase";
@@ -413,7 +460,7 @@ export async function deleteInvoiceById(
       .eq("id", invoiceId)
       .eq("user_id", userId);
     if (error) {
-      if (isMissingTableError(error)) return "local";
+      if (isSchemaMissingError(error)) return "local";
       throw error;
     }
     return "supabase";

@@ -13,17 +13,28 @@ import {
   ExternalLink,
   AlertTriangle,
   Loader2,
+  Copy,
+  BarChart3,
 } from "lucide-react";
 import {
+  DELIVERY_STATUS_LABELS,
+  EMPTY_BILLING_PROFILE,
+  PAYMENT_STATUS_LABELS,
+  PRIMARY_CATEGORY_LABELS,
+  buildWhatsAppSummary,
+  computeMonthlySalesBreakdown,
+  computePaymentSummary,
   formatInr,
   formatInvoiceDate,
+  type DeliveryStatus,
   type InvoiceRecord,
-  type InvoiceStatus,
+  type PaymentStatus,
+  type PrimaryServiceFilter,
 } from "@/lib/billing";
 import {
   deleteInvoiceById,
   loadInvoices,
-  updateInvoiceStatus,
+  updateInvoiceTracking,
 } from "@/lib/billing-store";
 import { AppShell } from "./AppShell";
 import { useToast } from "./ToastProvider";
@@ -33,13 +44,18 @@ interface BillsListClientProps {
   userEmail: string;
 }
 
-type StatusFilter = "all" | InvoiceStatus;
-
-const STATUS_STYLES: Record<InvoiceStatus, string> = {
-  draft: "bg-slate-100 text-slate-700 border-slate-200",
-  sent: "bg-blue-50 text-blue-700 border-blue-200",
+const PAYMENT_STYLES: Record<PaymentStatus, string> = {
+  unpaid: "bg-slate-100 text-slate-700 border-slate-200",
+  advance_paid: "bg-blue-50 text-blue-700 border-blue-200",
   paid: "bg-emerald-50 text-emerald-700 border-emerald-200",
   overdue: "bg-rose-50 text-rose-700 border-rose-200",
+};
+
+const DELIVERY_STYLES: Record<DeliveryStatus, string> = {
+  pending: "bg-amber-50 text-amber-800 border-amber-200",
+  in_progress: "bg-blue-50 text-blue-700 border-blue-200",
+  delivered: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  completed: "bg-slate-100 text-slate-800 border-slate-300",
 };
 
 export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
@@ -47,8 +63,13 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [storageMode, setStorageMode] = useState<"supabase" | "local">("supabase");
+
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [paymentFilter, setPaymentFilter] = useState<"all" | PaymentStatus>("all");
+  const [deliveryFilter, setDeliveryFilter] = useState<"all" | DeliveryStatus>("all");
+  const [categoryFilter, setCategoryFilter] = useState<"all" | PrimaryServiceFilter>("all");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -68,33 +89,91 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
   const stats = useMemo(() => {
     const totalCount = invoices.length;
     const totalBilled = invoices.reduce((s, i) => s + Number(i.total_amount || 0), 0);
-    const paidAmount = invoices
-      .filter((i) => i.status === "paid")
-      .reduce((s, i) => s + Number(i.total_amount || 0), 0);
-    const unpaidAmount = Math.max(0, totalBilled - paidAmount);
-    return { totalCount, totalBilled, paidAmount, unpaidAmount };
+    const collectedAmount = invoices.reduce(
+      (s, i) =>
+        s +
+        (i.payment_status === "paid"
+          ? Number(i.total_amount || 0)
+          : Number(i.advance_amount || 0)),
+      0
+    );
+    const balanceDue = Math.max(0, totalBilled - collectedAmount);
+    return { totalCount, totalBilled, collectedAmount, balanceDue };
   }, [invoices]);
+
+  const monthlyBreakdown = useMemo(
+    () => computeMonthlySalesBreakdown(invoices),
+    [invoices]
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return invoices.filter((inv) => {
-      if (statusFilter !== "all" && inv.status !== statusFilter) return false;
+      if (paymentFilter !== "all" && inv.payment_status !== paymentFilter) return false;
+      if (deliveryFilter !== "all" && inv.delivery_status !== deliveryFilter) return false;
+      if (categoryFilter !== "all" && inv.primary_service_category !== categoryFilter) {
+        return false;
+      }
+
+      const refDate = inv.delivery_date || inv.start_date || inv.issue_date || "";
+      if (dateFrom && refDate && refDate < dateFrom) return false;
+      if (dateTo && refDate && refDate > dateTo) return false;
+
       if (!q) return true;
       return (
         inv.invoice_number.toLowerCase().includes(q) ||
         inv.client_name.toLowerCase().includes(q) ||
+        inv.client_phone.toLowerCase().includes(q) ||
         inv.project_title.toLowerCase().includes(q)
       );
     });
-  }, [invoices, search, statusFilter]);
+  }, [invoices, search, paymentFilter, deliveryFilter, categoryFilter, dateFrom, dateTo]);
 
-  async function handleStatusChange(inv: InvoiceRecord, nextStatus: InvoiceStatus) {
+  async function handlePaymentChange(inv: InvoiceRecord, next: PaymentStatus) {
+    if (!inv.id) return;
+    const nextAdvance =
+      next === "paid"
+        ? inv.total_amount
+        : next === "unpaid"
+        ? 0
+        : inv.advance_amount;
+    const summary = computePaymentSummary(inv.total_amount, nextAdvance, next);
+    const patch = {
+      payment_status: next,
+      advance_amount: summary.advance_amount,
+      balance_due: summary.balance_due,
+    };
+
+    setInvoices((prev) =>
+      prev.map((i) =>
+        i.id === inv.id ? { ...i, ...patch, status: next } : i
+      )
+    );
+    await updateInvoiceTracking(userId, inv, patch);
+    showToast(`Updated ${inv.invoice_number} payment to ${PAYMENT_STATUS_LABELS[next]}.`);
+  }
+
+  async function handleDeliveryChange(inv: InvoiceRecord, next: DeliveryStatus) {
     if (!inv.id) return;
     setInvoices((prev) =>
-      prev.map((i) => (i.id === inv.id ? { ...i, status: nextStatus } : i))
+      prev.map((i) => (i.id === inv.id ? { ...i, delivery_status: next } : i))
     );
-    await updateInvoiceStatus(userId, inv.id, nextStatus);
-    showToast(`Marked ${inv.invoice_number} as ${nextStatus}.`);
+    await updateInvoiceTracking(userId, inv, { delivery_status: next });
+    showToast(`Updated ${inv.invoice_number} delivery to ${DELIVERY_STATUS_LABELS[next]}.`);
+  }
+
+  async function handleCopyWhatsApp(inv: InvoiceRecord) {
+    const text = buildWhatsAppSummary(
+      inv,
+      inv.items ?? [],
+      inv.brand_snapshot ?? EMPTY_BILLING_PROFILE
+    );
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(`Copied WhatsApp summary for ${inv.invoice_number}.`);
+    } catch {
+      showToast("Could not copy to clipboard.", "error");
+    }
   }
 
   async function handleDelete(inv: InvoiceRecord) {
@@ -123,7 +202,7 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <span className="px-2 py-0.5 rounded border border-slate-200 bg-white text-slate-700 font-mono text-[10px] font-semibold uppercase tracking-wide">
-                Billing &amp; Invoices
+                Billing &amp; Sales Analytics
               </span>
               <span className="text-slate-500 text-xs flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
@@ -131,11 +210,11 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
               </span>
             </div>
             <h1 className="font-heading text-2xl sm:text-[26px] font-bold text-slate-900 tracking-tight">
-              Client Invoices &amp; Estimates
+              Client Invoices, Tracking &amp; Monthly Sales
             </h1>
             <p className="text-sm text-slate-500 max-w-2xl">
-              Generate branded tri-fold invoices for video editing, websites,
-              menus, and NFC/QR packages in INR.
+              Track advance payments, balances due, manufacturing/delivery dates,
+              and monthly revenue by service category.
             </p>
           </div>
 
@@ -144,7 +223,7 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-all shrink-0"
           >
             <FilePlus2 className="w-4 h-4" />
-            <span>Create New Invoice</span>
+            <span>Generate New Bill</span>
           </Link>
         </div>
 
@@ -166,7 +245,7 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
           <div className="bg-white rounded-xl p-4 border border-slate-200 flex flex-col justify-between">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-slate-500">
-                Saved Invoices
+                Total Bills Generated
               </span>
               <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-100 text-[#2563EB] flex items-center justify-center">
                 <Receipt className="w-4 h-4" />
@@ -198,7 +277,7 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
           <div className="bg-white rounded-xl p-4 border border-slate-200 flex flex-col justify-between">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-slate-500">
-                Collected (Paid)
+                Collected / Advance Received
               </span>
               <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-100 text-[#10B981] flex items-center justify-center">
                 <CheckCircle2 className="w-4 h-4" />
@@ -206,7 +285,7 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
             </div>
             <div className="mt-3">
               <span className="font-heading text-2xl font-bold text-emerald-700">
-                {formatInr(stats.paidAmount)}
+                {formatInr(stats.collectedAmount)}
               </span>
             </div>
           </div>
@@ -214,7 +293,7 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
           <div className="bg-white rounded-xl p-4 border border-slate-200 flex flex-col justify-between">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-slate-500">
-                Pending / Unpaid
+                Total Balance Due
               </span>
               <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center">
                 <Clock className="w-4 h-4" />
@@ -222,42 +301,84 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
             </div>
             <div className="mt-3">
               <span className="font-heading text-2xl font-bold text-slate-900">
-                {formatInr(stats.unpaidAmount)}
+                {formatInr(stats.balanceDue)}
               </span>
             </div>
           </div>
         </div>
 
-        {/* Invoices Table */}
+        {/* Invoices Table + Multi-Filter Bar */}
         <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div className="p-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1 p-0.5 bg-slate-100 border border-slate-200 rounded-lg w-fit">
-              {(["all", "draft", "sent", "paid", "overdue"] as const).map(
-                (tab) => (
-                  <button
-                    key={tab}
-                    type="button"
-                    onClick={() => setStatusFilter(tab)}
-                    className={`px-3 py-1 rounded-md text-xs capitalize transition-all ${
-                      statusFilter === tab
-                        ? "bg-white text-slate-900 font-semibold shadow-xs"
-                        : "text-slate-600 hover:text-slate-900 font-medium"
-                    }`}
-                  >
-                    {tab}
-                  </button>
-                )
-              )}
-            </div>
-
-            <div className="relative w-full sm:max-w-xs">
+          <div className="p-3.5 border-b border-slate-200 flex flex-wrap items-center gap-2.5">
+            <div className="relative flex-1 min-w-[200px] max-w-xs">
               <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Filter by invoice #, client, project..."
-                className="w-full pl-8 pr-3 py-1.5 bg-slate-50 rounded-lg text-xs text-slate-900 placeholder:text-slate-400 border border-slate-200 focus:bg-white focus:border-[#2563EB] focus:outline-none transition-all"
+                placeholder="Search invoice #, client, phone..."
+                className="w-full pl-8 pr-3 py-1.5 bg-slate-50 rounded-lg text-xs text-slate-900 placeholder:text-slate-400 border border-slate-200 focus:bg-white focus:border-[#2563EB] focus:outline-none"
+              />
+            </div>
+
+            <select
+              aria-label="Filter by payment status"
+              value={paymentFilter}
+              onChange={(e) => setPaymentFilter(e.target.value as "all" | PaymentStatus)}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700"
+            >
+              <option value="all">Payment: All</option>
+              <option value="unpaid">Unpaid</option>
+              <option value="advance_paid">Advance Paid</option>
+              <option value="paid">Paid</option>
+              <option value="overdue">Overdue</option>
+            </select>
+
+            <select
+              aria-label="Filter by delivery status"
+              value={deliveryFilter}
+              onChange={(e) => setDeliveryFilter(e.target.value as "all" | DeliveryStatus)}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700"
+            >
+              <option value="all">Work/Delivery: All</option>
+              <option value="pending">Pending</option>
+              <option value="in_progress">In Progress / Manufacturing</option>
+              <option value="delivered">Delivered</option>
+              <option value="completed">Completed</option>
+            </select>
+
+            <select
+              aria-label="Filter by service category"
+              value={categoryFilter}
+              onChange={(e) =>
+                setCategoryFilter(e.target.value as "all" | PrimaryServiceFilter)
+              }
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700"
+            >
+              <option value="all">Service: All</option>
+              <option value="video_editing">Video Editing</option>
+              <option value="web_menu">Websites &amp; Menus</option>
+              <option value="qr_nfc">QR &amp; NFC Cards</option>
+              <option value="branding">Brand &amp; Print</option>
+              <option value="mixed">Mixed Services</option>
+            </select>
+
+            <div className="flex items-center gap-1.5 text-xs text-slate-500">
+              <span>Date:</span>
+              <input
+                type="date"
+                aria-label="Filter start or delivery date from"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700"
+              />
+              <span>–</span>
+              <input
+                type="date"
+                aria-label="Filter start or delivery date to"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700"
               />
             </div>
           </div>
@@ -275,12 +396,12 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
               <div className="space-y-1">
                 <h2 className="font-heading text-base font-bold text-slate-900">
                   {invoices.length === 0
-                    ? "No invoices created yet"
+                    ? "No invoices generated yet"
                     : "No matching invoices"}
                 </h2>
                 <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                  Create your first tri-fold agency invoice with custom branding,
-                  INR line items, and one-click PDF print.
+                  Create a tri-fold bill with live UPI QR, advance tracking, and
+                  delivery dates.
                 </p>
               </div>
               <Link
@@ -288,7 +409,7 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
               >
                 <FilePlus2 className="w-4 h-4" />
-                <span>Create First Invoice</span>
+                <span>Generate First Bill</span>
               </Link>
             </div>
           ) : (
@@ -297,10 +418,11 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
                 <thead>
                   <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-mono text-[11px] uppercase tracking-wider">
                     <th className="py-2.5 px-4 font-semibold">Invoice #</th>
-                    <th className="py-2.5 px-4 font-semibold">Client &amp; Project</th>
+                    <th className="py-2.5 px-4 font-semibold">Client &amp; Service</th>
                     <th className="py-2.5 px-4 font-semibold">Dates</th>
-                    <th className="py-2.5 px-4 text-right font-semibold">Total (INR)</th>
-                    <th className="py-2.5 px-4 text-center font-semibold">Status</th>
+                    <th className="py-2.5 px-4 text-right font-semibold">Amount / Due</th>
+                    <th className="py-2.5 px-4 text-center font-semibold">Payment</th>
+                    <th className="py-2.5 px-4 text-center font-semibold">Work / Delivery</th>
                     <th className="py-2.5 px-4 text-right font-semibold">Actions</th>
                   </tr>
                 </thead>
@@ -308,70 +430,113 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
                   {filtered.map((inv) => (
                     <tr key={inv.id} className="hover:bg-slate-50/70 transition-colors">
                       <td className="py-3 px-4">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-xs font-bold text-slate-900">
-                            {inv.invoice_number}
-                          </span>
-                          <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[9px] text-slate-600 font-semibold">
-                            {inv.doc_type}
-                          </span>
-                        </div>
+                        <p className="font-mono text-xs font-bold text-slate-900">
+                          {inv.invoice_number}
+                        </p>
+                        <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[9px] text-slate-600 font-semibold">
+                          {inv.doc_type}
+                        </span>
                       </td>
                       <td className="py-3 px-4">
                         <p className="text-[13px] font-semibold text-slate-900">
                           {inv.client_name}
                         </p>
-                        <p className="text-[11px] text-slate-500 truncate max-w-[240px]">
-                          {inv.project_title || "General project"}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                          <span className="px-1.5 py-0.5 rounded bg-blue-50 border border-blue-100 text-[#2563EB] text-[10px] font-semibold">
+                            {PRIMARY_CATEGORY_LABELS[inv.primary_service_category]}
+                          </span>
+                          {inv.linked_card_slug && (
+                            <span className="font-mono text-[10px] text-slate-500">
+                              /{inv.linked_card_slug}
+                            </span>
+                          )}
+                        </div>
                       </td>
-                      <td className="py-3 px-4 font-mono text-[11px] text-slate-600">
-                        <p>{formatInvoiceDate(inv.issue_date)}</p>
-                        {inv.due_date && (
+                      <td className="py-3 px-4 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                        <p>Issued: {formatInvoiceDate(inv.issue_date)}</p>
+                        {(inv.start_date || inv.delivery_date) && (
                           <p className="text-slate-400">
-                            Due {formatInvoiceDate(inv.due_date)}
+                            {formatInvoiceDate(inv.start_date)} →{" "}
+                            {formatInvoiceDate(inv.delivery_date)}
                           </p>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
                         <p className="font-mono text-xs font-bold text-slate-900">
                           {formatInr(inv.total_amount)}
                         </p>
-                        {inv.gst_enabled && (
-                          <p className="text-[10px] text-slate-400">
-                            incl. {inv.gst_rate}% GST
-                          </p>
-                        )}
+                        <p className="text-[10px] text-slate-500 font-mono">
+                          Paid {formatInr(inv.advance_amount)} • Due{" "}
+                          <span
+                            className={
+                              inv.balance_due > 0
+                                ? "text-amber-700 font-semibold"
+                                : "text-emerald-700 font-semibold"
+                            }
+                          >
+                            {formatInr(inv.balance_due)}
+                          </span>
+                        </p>
                       </td>
                       <td className="py-3 px-4 text-center">
                         <select
-                          aria-label={`Status for ${inv.invoice_number}`}
-                          value={inv.status}
+                          aria-label={`Payment status for ${inv.invoice_number}`}
+                          value={inv.payment_status}
                           onChange={(e) =>
-                            void handleStatusChange(
+                            void handlePaymentChange(
                               inv,
-                              e.target.value as InvoiceStatus
+                              e.target.value as PaymentStatus
                             )
                           }
-                          className={`px-2 py-1 rounded-full border font-mono text-[11px] font-semibold capitalize cursor-pointer focus:outline-none ${
-                            STATUS_STYLES[inv.status]
+                          className={`px-2 py-1 rounded-full border font-mono text-[11px] font-semibold cursor-pointer focus:outline-none ${
+                            PAYMENT_STYLES[inv.payment_status]
                           }`}
                         >
-                          <option value="draft">draft</option>
-                          <option value="sent">sent</option>
-                          <option value="paid">paid</option>
-                          <option value="overdue">overdue</option>
+                          {Object.entries(PAYMENT_STATUS_LABELS).map(([k, lbl]) => (
+                            <option key={k} value={k}>
+                              {lbl}
+                            </option>
+                          ))}
                         </select>
                       </td>
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-3 px-4 text-center">
+                        <select
+                          aria-label={`Delivery status for ${inv.invoice_number}`}
+                          value={inv.delivery_status}
+                          onChange={(e) =>
+                            void handleDeliveryChange(
+                              inv,
+                              e.target.value as DeliveryStatus
+                            )
+                          }
+                          className={`px-2 py-1 rounded-full border font-mono text-[11px] font-semibold cursor-pointer focus:outline-none ${
+                            DELIVERY_STYLES[inv.delivery_status]
+                          }`}
+                        >
+                          {Object.entries(DELIVERY_STATUS_LABELS).map(([k, lbl]) => (
+                            <option key={k} value={k}>
+                              {lbl}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1">
                           <Link
-                            href={`/bills/new?id=${inv.id}`}
+                            href={`/bills/new?id=${inv.id}&view=invoice`}
                             className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
                           >
-                            <span>Edit / PDF</span>
+                            <span>View / PDF</span>
                             <ExternalLink className="w-3 h-3" />
                           </Link>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyWhatsApp(inv)}
+                            title="Copy WhatsApp Summary"
+                            className="p-1.5 rounded-md text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors"
+                          >
+                            <Copy className="w-4 h-4" />
+                          </button>
                           <button
                             type="button"
                             disabled={deletingId === inv.id}
@@ -394,6 +559,79 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
             </div>
           )}
         </div>
+
+        {/* Dedicated Monthly Sales & Service Breakdown Section */}
+        <section className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-100 text-[#2563EB] flex items-center justify-center">
+                <BarChart3 className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="font-heading text-base font-bold text-slate-900">
+                  Monthly Sales &amp; Service Breakdown
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Aggregated automatically from your saved billing records
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {monthlyBreakdown.length === 0 ? (
+            <div className="p-6 text-xs text-slate-500 text-center">
+              Monthly sales and per-service earnings will appear here once you
+              generate your first bill.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-mono text-[11px] uppercase tracking-wider">
+                    <th className="py-2.5 px-4 font-semibold">Month</th>
+                    <th className="py-2.5 px-4 text-center font-semibold">Bills</th>
+                    <th className="py-2.5 px-4 text-right font-semibold">Total Billed</th>
+                    <th className="py-2.5 px-4 text-right font-semibold">Collected</th>
+                    <th className="py-2.5 px-4 text-right font-semibold">Balance Due</th>
+                    <th className="py-2.5 px-4 text-right font-semibold">Video Editing</th>
+                    <th className="py-2.5 px-4 text-right font-semibold">Websites &amp; Menus</th>
+                    <th className="py-2.5 px-4 text-right font-semibold">QR &amp; NFC</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-xs font-mono">
+                  {monthlyBreakdown.map((m) => (
+                    <tr key={m.monthKey} className="hover:bg-slate-50/70">
+                      <td className="py-3 px-4 font-sans font-semibold text-slate-900">
+                        {m.monthLabel}
+                      </td>
+                      <td className="py-3 px-4 text-center text-slate-700">
+                        {m.invoiceCount}
+                      </td>
+                      <td className="py-3 px-4 text-right font-bold text-slate-900">
+                        {formatInr(m.totalBilled)}
+                      </td>
+                      <td className="py-3 px-4 text-right font-semibold text-emerald-700">
+                        {formatInr(m.collectedAmount)}
+                      </td>
+                      <td className="py-3 px-4 text-right font-semibold text-amber-700">
+                        {formatInr(m.balanceDue)}
+                      </td>
+                      <td className="py-3 px-4 text-right text-slate-700">
+                        {formatInr(m.byCategory.video_editing)}
+                      </td>
+                      <td className="py-3 px-4 text-right text-slate-700">
+                        {formatInr(m.byCategory.web_menu)}
+                      </td>
+                      <td className="py-3 px-4 text-right text-slate-700">
+                        {formatInr(m.byCategory.qr_nfc)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       </div>
     </AppShell>
   );

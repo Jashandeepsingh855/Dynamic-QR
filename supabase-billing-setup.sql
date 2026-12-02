@@ -1,6 +1,7 @@
 -- ============================================================================
 -- TapReview Manager — Isolated Billing & Invoice Tables Setup SQL
 -- Run this in Supabase SQL Editor. Completely separate from public.cards.
+-- Safe to re-run: includes IF NOT EXISTS for tables and columns.
 -- ============================================================================
 
 -- Shared updated_at trigger function
@@ -53,7 +54,7 @@ create policy "Users can manage own billing profile"
   using ((select auth.uid()) = user_id)
   with check ((select auth.uid()) = user_id);
 
--- 2. Invoices
+-- 2. Invoices (isolated from public.cards)
 create table if not exists public.invoices (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -61,6 +62,8 @@ create table if not exists public.invoices (
   doc_type text not null default 'INVOICE',
   issue_date date not null default current_date,
   due_date date,
+  start_date date,
+  delivery_date date,
   project_title text not null default '',
   client_name text not null,
   client_email text,
@@ -68,13 +71,18 @@ create table if not exists public.invoices (
   client_address text,
   client_gstin text,
   linked_card_slug text,
+  primary_service_category text not null default 'mixed',
   gst_enabled boolean not null default true,
   gst_rate numeric(5,2) not null default 18,
   discount_amount numeric(12,2) not null default 0,
   subtotal numeric(12,2) not null default 0,
   tax_amount numeric(12,2) not null default 0,
   total_amount numeric(12,2) not null default 0,
-  status text not null default 'draft',
+  advance_amount numeric(12,2) not null default 0,
+  balance_due numeric(12,2) not null default 0,
+  status text not null default 'unpaid',
+  payment_status text not null default 'unpaid',
+  delivery_status text not null default 'pending',
   notes text,
   template_id text not null default 'trifold-agency',
   brand_snapshot jsonb not null default '{}'::jsonb,
@@ -82,6 +90,15 @@ create table if not exists public.invoices (
   updated_at timestamptz not null default now(),
   constraint invoices_user_number_unique unique (user_id, invoice_number)
 );
+
+-- Safe incremental migrations for existing billing installations
+alter table public.invoices add column if not exists start_date date;
+alter table public.invoices add column if not exists delivery_date date;
+alter table public.invoices add column if not exists primary_service_category text not null default 'mixed';
+alter table public.invoices add column if not exists advance_amount numeric(12,2) not null default 0;
+alter table public.invoices add column if not exists balance_due numeric(12,2) not null default 0;
+alter table public.invoices add column if not exists payment_status text not null default 'unpaid';
+alter table public.invoices add column if not exists delivery_status text not null default 'pending';
 
 create index if not exists invoices_user_id_created_at_idx
   on public.invoices (user_id, created_at desc);

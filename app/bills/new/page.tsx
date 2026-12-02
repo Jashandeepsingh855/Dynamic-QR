@@ -6,7 +6,7 @@ import { InvoiceStudioClient } from "@/components/InvoiceStudioClient";
 export default async function NewInvoicePage({
   searchParams,
 }: {
-  searchParams: Promise<{ id?: string }>;
+  searchParams: Promise<{ id?: string; view?: string }>;
 }) {
   if (!isSupabaseServerConfigured()) {
     redirect("/login");
@@ -20,7 +20,7 @@ export default async function NewInvoicePage({
     redirect("/login");
   }
 
-  const { id } = await searchParams;
+  const { id, view } = await searchParams;
   const initialInvoiceNumber = generateInvoiceNumber();
 
   // Read-only lookup of existing card slugs for optional linking (no schema coupling)
@@ -39,6 +39,7 @@ export default async function NewInvoicePage({
           : "reseller@tapreview.app"
       }
       editId={id}
+      initialViewMode={view === "invoice" ? "invoice" : "edit"}
       initialInvoiceNumber={initialInvoiceNumber}
       cardSlugs={
         (cards as { slug: string; business_name: string }[] | null) ?? []

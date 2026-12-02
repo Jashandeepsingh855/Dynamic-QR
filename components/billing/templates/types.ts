@@ -4,6 +4,7 @@ export interface InvoiceTemplateProps {
   invoice: InvoiceRecord;
   items: InvoiceItemInput[];
   profile: BillingProfile;
+  upiQrAmount?: number;
 }
 
 export interface InvoiceTemplateDefinition {
