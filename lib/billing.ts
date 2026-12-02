@@ -204,7 +204,7 @@ export function mergeBillingProfile(
 
 export function generateInvoiceNumber(): string {
   const yyyy = new Date().getFullYear();
-  const suffix = String(Date.now()).slice(-3);
+  const suffix = `${String(Date.now()).slice(-3)}${Math.floor(Math.random() * 10)}`;
   return `INV-${yyyy}-${suffix}`;
 }
 

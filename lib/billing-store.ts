@@ -361,9 +361,23 @@ export async function saveInvoice(
         if (isSchemaMissingError(error)) {
           return { invoice: localSave(), source: "local" };
         }
-        throw error;
+        if (error.code === "23505") {
+          const fallbackNumber = `${payload.invoice_number}-${Math.floor(
+            10 + Math.random() * 89
+          )}`;
+          const retry = await supabase
+            .from("invoices")
+            .insert({ ...payload, invoice_number: fallbackNumber })
+            .select()
+            .single();
+          if (retry.error) throw retry.error;
+          savedRow = retry.data as Record<string, unknown>;
+        } else {
+          throw error;
+        }
+      } else {
+        savedRow = data as Record<string, unknown>;
       }
-      savedRow = data as Record<string, unknown>;
     }
 
     const itemRows = items.map((item, idx) => ({

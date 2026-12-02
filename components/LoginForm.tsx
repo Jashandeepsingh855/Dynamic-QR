@@ -8,24 +8,20 @@ import {
   Mail,
   Loader2,
   AlertTriangle,
-  CheckCircle2,
   ArrowRight,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
 export function LoginForm({ isConfigured }: { isConfigured: boolean }) {
   const router = useRouter();
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    setNotice(null);
 
     if (!isConfigured) {
       setError(
@@ -37,32 +33,13 @@ export function LoginForm({ isConfigured }: { isConfigured: boolean }) {
     setLoading(true);
     try {
       const supabase = createClient();
-
-      if (mode === "signin") {
-        const { error: signInError } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password,
-        });
-        if (signInError) throw signInError;
-        router.push("/dashboard");
-        router.refresh();
-      } else {
-        const { data, error: signUpError } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-        });
-        if (signUpError) throw signUpError;
-
-        if (data.session) {
-          router.push("/dashboard");
-          router.refresh();
-        } else {
-          setNotice(
-            "Reseller account created! Check your email to confirm your address, or disable Email Confirmation in Supabase Auth settings to sign in immediately."
-          );
-          setMode("signin");
-        }
-      }
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (signInError) throw signInError;
+      router.push("/dashboard");
+      router.refresh();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Authentication failed. Try again."
@@ -112,48 +89,18 @@ export function LoginForm({ isConfigured }: { isConfigured: boolean }) {
 
         {/* Auth Card */}
         <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 sm:p-7 space-y-5">
-          {/* Mode Toggle */}
-          <div className="grid grid-cols-2 p-1 rounded-lg bg-slate-100 border border-slate-200">
-            <button
-              type="button"
-              onClick={() => {
-                setMode("signin");
-                setError(null);
-              }}
-              className={`py-2 rounded-md text-xs font-semibold transition-all ${
-                mode === "signin"
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              Reseller Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode("signup");
-                setError(null);
-              }}
-              className={`py-2 rounded-md text-xs font-semibold transition-all ${
-                mode === "signup"
-                  ? "bg-white text-slate-900 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              Create Reseller Account
-            </button>
+          <div className="space-y-1 border-b border-slate-100 pb-3.5">
+            <h2 className="font-heading text-base font-bold text-slate-900">
+              Sign In
+            </h2>
+            <p className="text-xs text-slate-500">
+              Private console — access is restricted to authorized accounts.
+            </p>
           </div>
 
           {error && (
             <div className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800 font-medium">
               {error}
-            </div>
-          )}
-
-          {notice && (
-            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800 font-medium flex items-start gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-              <span>{notice}</span>
             </div>
           )}
 
@@ -163,7 +110,7 @@ export function LoginForm({ isConfigured }: { isConfigured: boolean }) {
                 htmlFor="email"
                 className="block text-xs font-semibold text-slate-800"
               >
-                Reseller Email
+                Account Email
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -194,12 +141,10 @@ export function LoginForm({ isConfigured }: { isConfigured: boolean }) {
                   type="password"
                   required
                   minLength={6}
-                  autoComplete={
-                    mode === "signin" ? "current-password" : "new-password"
-                  }
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Minimum 6 characters"
+                  placeholder="Enter your password"
                   className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-slate-50 border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-blue-500/15 transition-all"
                 />
               </div>
@@ -213,17 +158,11 @@ export function LoginForm({ isConfigured }: { isConfigured: boolean }) {
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>
-                    {mode === "signin" ? "Signing in..." : "Creating account..."}
-                  </span>
+                  <span>Signing in...</span>
                 </>
               ) : (
                 <>
-                  <span>
-                    {mode === "signin"
-                      ? "Sign In & Remember Me"
-                      : "Create Reseller Account"}
-                  </span>
+                  <span>Sign In</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
