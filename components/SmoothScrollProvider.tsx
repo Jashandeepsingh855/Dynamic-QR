@@ -8,43 +8,67 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 
 gsap.registerPlugin(ScrollTrigger);
 
+/**
+ * Provides a single synchronized GSAP + Lenis animation loop across routes.
+ * Honors `prefers-reduced-motion: reduce` via `gsap.matchMedia()` and leaves
+ * modals/drawers (`[data-lenis-prevent]`, `[role="dialog"]`) on native scroll.
+ */
 export function SmoothScrollProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
 
   useEffect(() => {
-    const prefersReducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
-    if (prefersReducedMotion) return;
+    const mm = gsap.matchMedia();
 
-    const lenis = new Lenis({
-      lerp: 0.16,
-      smoothWheel: true,
-      autoResize: true,
-      prevent: (node) =>
-        Boolean(node.closest("[data-lenis-prevent], [role='dialog']")),
-    });
+    mm.add(
+      {
+        reduced: "(prefers-reduced-motion: reduce)",
+        standard: "(prefers-reduced-motion: no-preference)",
+      },
+      (context) => {
+        if (context.conditions?.reduced) {
+          ScrollTrigger.refresh();
+          return;
+        }
 
-    lenis.on("scroll", ScrollTrigger.update);
+        const lenis = new Lenis({
+          lerp: 0.14,
+          smoothWheel: true,
+          autoResize: true,
+          prevent: (node) =>
+            Boolean(node.closest("[data-lenis-prevent], [role='dialog']")),
+        });
 
-    const tick = (time: number) => {
-      lenis.raf(time * 1000);
-    };
+        const handleScroll = () => ScrollTrigger.update();
+        lenis.on("scroll", handleScroll);
 
-    gsap.ticker.add(tick);
-    gsap.ticker.lagSmoothing(0);
+        const tick = (time: number) => {
+          lenis.raf(time * 1000);
+        };
 
-    const observer = new ResizeObserver(() => {
-      lenis.resize();
-    });
-    observer.observe(document.body);
+        gsap.ticker.add(tick);
+        gsap.ticker.lagSmoothing(0);
 
-    return () => {
-      observer.disconnect();
-      lenis.off("scroll", ScrollTrigger.update);
-      gsap.ticker.remove(tick);
-      lenis.destroy();
-    };
+        const observer = new ResizeObserver(() => {
+          lenis.resize();
+          ScrollTrigger.refresh();
+        });
+        observer.observe(document.body);
+
+        const rafId = requestAnimationFrame(() => {
+          ScrollTrigger.refresh();
+        });
+
+        return () => {
+          cancelAnimationFrame(rafId);
+          observer.disconnect();
+          lenis.off("scroll", handleScroll);
+          gsap.ticker.remove(tick);
+          lenis.destroy();
+        };
+      }
+    );
+
+    return () => mm.revert();
   }, [pathname]);
 
   return <>{children}</>;

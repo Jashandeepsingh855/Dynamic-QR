@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -17,6 +17,7 @@ import {
   type BillingProfile,
 } from "@/lib/billing";
 import { loadBillingProfile, saveBillingProfile } from "@/lib/billing-store";
+import { useEditorialReveal } from "@/lib/useEditorialReveal";
 import { AppShell } from "./AppShell";
 import { LogoUploader } from "./LogoUploader";
 import { QrCodePreview } from "./QrCodePreview";
@@ -27,17 +28,20 @@ interface PaymentSettingsClientProps {
   userEmail: string;
 }
 
-const ACCENT_PRESETS = ["#D4F408", "#2563EB", "#10B981", "#F59E0B"] as const;
+const ACCENT_PRESETS = ["#212224", "#C2410C", "#0F766E", "#D9C096"] as const;
 
 export function PaymentSettingsClient({
   userId,
   userEmail,
 }: PaymentSettingsClientProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const { showToast } = useToast();
   const [profile, setProfile] = useState<BillingProfile>(EMPTY_BILLING_PROFILE);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [storageMode, setStorageMode] = useState<"supabase" | "local">("supabase");
+
+  useEditorialReveal(containerRef, loading);
 
   useEffect(() => {
     let active = true;
@@ -88,42 +92,39 @@ export function PaymentSettingsClient({
 
   return (
     <AppShell userEmail={userEmail}>
-      <div className="p-4 sm:p-6 max-w-5xl mx-auto space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pt-1">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded border border-slate-200 bg-white text-slate-700 font-mono text-[10px] font-semibold uppercase tracking-wide">
-                Global Billing Setup
-              </span>
-              <span className="text-slate-500 text-xs flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
-                Applies Automatically Everywhere
-              </span>
-            </div>
-            <h1 className="font-heading text-2xl sm:text-[26px] font-bold text-slate-900 tracking-tight">
+      <div ref={containerRef} className="max-w-5xl mx-auto space-y-6 pb-8">
+        <div
+          data-reveal-hero
+          className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pt-1 border-b border-[#E6E8E7] pb-5"
+        >
+          <div className="space-y-1.5">
+            <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#F5E0C0] text-[#151617] text-[11px] font-bold">
+              Global Billing Setup
+            </span>
+            <h1 className="font-heading text-3xl sm:text-4xl font-bold text-[#151617] tracking-[-0.03em]">
               Default UPI &amp; Brand Settings
             </h1>
-            <p className="text-sm text-slate-500 max-w-2xl">
+            <p className="text-sm text-[#6A6D6B] max-w-2xl">
               Save your UPI ID, bank account, and studio branding once. All UPI
-              payment QRs, WhatsApp payment reminders, and 3-page PDF invoices
-              will automatically use these details.
+              payment QRs, WhatsApp reminders, and 3-page PDF invoices pull
+              these details automatically.
             </p>
           </div>
 
           <Link
             href="/tracker"
-            className="inline-flex items-center justify-center px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold shrink-0"
+            className="tr-btn-press inline-flex items-center justify-center px-4 py-2.5 rounded-full bg-white border border-[#E6E8E7] hover:bg-[#EAECEB] text-[#151617] text-xs font-semibold shrink-0"
           >
             Back to Job Tracker
           </Link>
         </div>
 
         {storageMode === "local" && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 flex items-start gap-2.5 text-xs text-amber-900">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div className="rounded-2xl border border-[#ECD0A6] bg-[#F5E0C0]/60 p-3.5 flex items-start gap-2.5 text-xs text-[#151617]">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>
               Using local browser storage fallback. Run{" "}
-              <code className="font-mono font-semibold">
+              <code className="font-mono font-bold">
                 supabase-billing-setup.sql
               </code>{" "}
               in your Supabase SQL Editor to sync your default UPI ID to the
@@ -133,24 +134,27 @@ export function PaymentSettingsClient({
         )}
 
         {loading ? (
-          <div className="py-16 flex items-center justify-center gap-2 text-xs text-slate-500">
-            <Loader2 className="w-4 h-4 animate-spin" />
+          <div className="py-16 flex items-center justify-center gap-2 text-xs text-[#6A6D6B]">
+            <Loader2 className="w-4 h-4 animate-spin text-[#151617]" aria-hidden="true" />
             <span>Loading settings...</span>
           </div>
         ) : (
           <form onSubmit={(e) => void handleSave(e)} className="space-y-5">
             {/* Highlighted Default UPI Card */}
-            <section className="bg-white rounded-xl border border-slate-200 p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+            <section
+              data-reveal-hero
+              className="bg-white rounded-[28px] border border-[#E6E8E7] p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 items-center"
+            >
               <div className="lg:col-span-8 space-y-4">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-lg bg-blue-50 border border-blue-100 text-[#2563EB] flex items-center justify-center">
-                    <Wallet className="w-4 h-4" />
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-[#F5E0C0] text-[#151617] flex items-center justify-center shrink-0">
+                    <Wallet className="w-4 h-4" aria-hidden="true" />
                   </div>
                   <div>
-                    <h2 className="font-heading text-base font-bold text-slate-900">
+                    <h2 className="font-heading text-base font-bold text-[#151617]">
                       Default UPI Payment Receiver
                     </h2>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-[#6A6D6B]">
                       Used automatically for every UPI QR code and WhatsApp pay
                       reminder
                     </p>
@@ -159,69 +163,80 @@ export function PaymentSettingsClient({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-slate-800">
+                    <label
+                      htmlFor="settings-upi-id"
+                      className="block text-xs font-semibold text-[#151617]"
+                    >
                       Default UPI ID *
                     </label>
                     <input
+                      id="settings-upi-id"
                       type="text"
                       value={profile.upi_id}
                       onChange={(e) =>
                         setProfile((p) => ({ ...p, upi_id: e.target.value }))
                       }
                       placeholder="yourname@okaxis"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white focus:border-[#2563EB] focus:outline-none font-mono text-xs text-slate-900"
+                      className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] focus:bg-white focus:border-[#151617] focus:outline-none font-mono text-xs text-[#151617]"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-slate-800">
+                    <label
+                      htmlFor="settings-brand-name"
+                      className="block text-xs font-semibold text-[#151617]"
+                    >
                       Payee / Brand Name
                     </label>
                     <input
+                      id="settings-brand-name"
                       type="text"
                       value={profile.brand_name}
                       onChange={(e) =>
                         setProfile((p) => ({ ...p, brand_name: e.target.value }))
                       }
                       placeholder="e.g. Studio North"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 focus:bg-white focus:border-[#2563EB] focus:outline-none text-xs text-slate-900"
+                      className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] focus:bg-white focus:border-[#151617] focus:outline-none text-xs text-[#151617]"
                     />
                   </div>
                 </div>
 
                 {sampleUpiUri ? (
-                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#D6E2FA]/75 text-[#151617] text-xs font-semibold">
+                    <CheckCircle2 className="w-4 h-4 text-[#0F766E]" aria-hidden="true" />
                     <span>
-                      Active for all jobs: <strong>{profile.upi_id}</strong>
+                      Active across all jobs:{" "}
+                      <strong className="font-mono">{profile.upi_id}</strong>
                     </span>
                   </div>
                 ) : (
-                  <p className="text-xs text-amber-700">
-                    Enter your UPI ID above (must contain <code className="font-mono">@</code>) and save so all payment QRs generate automatically.
+                  <p className="text-xs text-[#6A6D6B]">
+                    Enter your UPI ID above (must contain{" "}
+                    <code className="font-mono">@</code>) and save so all payment
+                    QRs generate automatically.
                   </p>
                 )}
               </div>
 
-              <div className="lg:col-span-4 flex flex-col items-center justify-center p-4 rounded-xl bg-slate-50 border border-slate-200 text-center gap-2">
+              <div className="lg:col-span-4 flex flex-col items-center justify-center p-5 rounded-[24px] bg-[#EAECEB] text-center gap-2.5">
                 {sampleUpiUri ? (
                   <>
-                    <div className="p-2 bg-white rounded-lg border border-slate-200">
+                    <div className="p-2.5 bg-white rounded-2xl border border-white shadow-xs">
                       <QrCodePreview
                         url={sampleUpiUri}
-                        color="#0F172A"
+                        color="#151617"
                         dotStyle="square"
                         cornerStyle="square"
                         size={128}
                         showLogo={false}
                       />
                     </div>
-                    <p className="font-mono text-[11px] font-semibold text-slate-700">
+                    <p className="font-mono text-[11px] font-semibold text-[#151617]">
                       Live Test QR (₹500)
                     </p>
                   </>
                 ) : (
-                  <div className="py-6 space-y-2 text-slate-400">
-                    <QrCode className="w-10 h-10 mx-auto" />
+                  <div className="py-6 space-y-2 text-[#6A6D6B]">
+                    <QrCode className="w-10 h-10 mx-auto" aria-hidden="true" />
                     <p className="text-xs">
                       Live UPI QR preview appears once you enter a UPI ID
                     </p>
@@ -231,16 +246,19 @@ export function PaymentSettingsClient({
             </section>
 
             {/* Bank & Brand Details */}
-            <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-5">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center">
-                  <Building2 className="w-4 h-4" />
+            <section
+              data-reveal-section
+              className="bg-white rounded-[28px] border border-[#E6E8E7] p-5 sm:p-6 space-y-5"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-[#D6E2FA] text-[#151617] flex items-center justify-center shrink-0">
+                  <Building2 className="w-4 h-4" aria-hidden="true" />
                 </div>
                 <div>
-                  <h2 className="font-heading text-base font-bold text-slate-900">
+                  <h2 className="font-heading text-base font-bold text-[#151617]">
                     Bank Details, Logo &amp; Invoice Defaults
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-[#6A6D6B]">
                     Shown automatically on generated invoices and PDFs
                   </p>
                 </div>
@@ -248,7 +266,7 @@ export function PaymentSettingsClient({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-slate-800">
+                  <label className="block text-xs font-semibold text-[#151617]">
                     Bank Name
                   </label>
                   <input
@@ -258,11 +276,11 @@ export function PaymentSettingsClient({
                       setProfile((p) => ({ ...p, bank_name: e.target.value }))
                     }
                     placeholder="e.g. HDFC Bank"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs"
+                    className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] focus:bg-white focus:border-[#151617] focus:outline-none text-xs text-[#151617]"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-slate-800">
+                  <label className="block text-xs font-semibold text-[#151617]">
                     Account Number
                   </label>
                   <input
@@ -272,11 +290,11 @@ export function PaymentSettingsClient({
                       setProfile((p) => ({ ...p, account_number: e.target.value }))
                     }
                     placeholder="1234 5678 9012"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 font-mono text-xs"
+                    className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] focus:bg-white focus:border-[#151617] focus:outline-none font-mono text-xs text-[#151617]"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-slate-800">
+                  <label className="block text-xs font-semibold text-[#151617]">
                     IFSC Code
                   </label>
                   <input
@@ -286,26 +304,29 @@ export function PaymentSettingsClient({
                       setProfile((p) => ({ ...p, ifsc: e.target.value.toUpperCase() }))
                     }
                     placeholder="HDFC0001234"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 font-mono text-xs"
+                    className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] focus:bg-white focus:border-[#151617] focus:outline-none font-mono text-xs text-[#151617]"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-slate-800">
+                  <label className="block text-xs font-semibold text-[#151617]">
                     Contact Email
                   </label>
                   <input
                     type="email"
                     value={profile.contact_email}
                     onChange={(e) =>
-                      setProfile((p) => ({ ...p, contact_email: e.target.value }))
+                      setProfile((p) => ({
+                        ...p,
+                        contact_email: e.target.value,
+                      }))
                     }
                     placeholder="hello@yourbrand.com"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs"
+                    className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] focus:bg-white focus:border-[#151617] focus:outline-none text-xs text-[#151617]"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-slate-800">
+                  <label className="block text-xs font-semibold text-[#151617]">
                     Phone / WhatsApp
                   </label>
                   <input
@@ -315,11 +336,11 @@ export function PaymentSettingsClient({
                       setProfile((p) => ({ ...p, phone: e.target.value }))
                     }
                     placeholder="+91 98765 00000"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs"
+                    className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] focus:bg-white focus:border-[#151617] focus:outline-none text-xs text-[#151617]"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-slate-800">
+                  <label className="block text-xs font-semibold text-[#151617]">
                     Website
                   </label>
                   <input
@@ -329,12 +350,12 @@ export function PaymentSettingsClient({
                       setProfile((p) => ({ ...p, website: e.target.value }))
                     }
                     placeholder="www.yourbrand.com"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs"
+                    className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] focus:bg-white focus:border-[#151617] focus:outline-none text-xs text-[#151617]"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-slate-800">
+                  <label className="block text-xs font-semibold text-[#151617]">
                     Tagline
                   </label>
                   <input
@@ -344,12 +365,12 @@ export function PaymentSettingsClient({
                       setProfile((p) => ({ ...p, tagline: e.target.value }))
                     }
                     placeholder="CREATIVE AGENCY"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs"
+                    className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] focus:bg-white focus:border-[#151617] focus:outline-none text-xs text-[#151617]"
                   />
                 </div>
 
                 <div className="space-y-1.5 sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-800">
+                  <label className="block text-xs font-semibold text-[#151617]">
                     Invoice Accent Color
                   </label>
                   <div className="flex items-center gap-2 pt-1">
@@ -359,21 +380,22 @@ export function PaymentSettingsClient({
                         type="button"
                         onClick={() => setProfile((p) => ({ ...p, accent_color: hex }))}
                         aria-label={`Accent color ${hex}`}
-                        className={`w-7 h-7 rounded-md border-2 ${
-                          profile.accent_color === hex
-                            ? "border-slate-900 scale-105"
-                            : "border-slate-200"
+                        className={`w-8 h-8 rounded-full border-2 cursor-pointer transition-transform ${
+                          profile.accent_color.toUpperCase() === hex
+                            ? "border-[#151617] scale-110"
+                            : "border-[#E6E8E7]"
                         }`}
                         style={{ backgroundColor: hex }}
                       />
                     ))}
                     <input
                       type="color"
-                      value={profile.accent_color || "#D4F408"}
+                      aria-label="Custom invoice accent color"
+                      value={profile.accent_color || "#212224"}
                       onChange={(e) =>
                         setProfile((p) => ({ ...p, accent_color: e.target.value }))
                       }
-                      className="w-8 h-7 rounded border border-slate-300 cursor-pointer"
+                      className="w-8 h-8 rounded-full border border-[#E6E8E7] cursor-pointer p-0.5"
                     />
                   </div>
                 </div>
@@ -381,7 +403,7 @@ export function PaymentSettingsClient({
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-slate-800">
+                  <label className="block text-xs font-semibold text-[#151617]">
                     Studio Logo
                   </label>
                   <LogoUploader
@@ -393,7 +415,7 @@ export function PaymentSettingsClient({
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-xs font-semibold text-slate-800">
+                  <label className="block text-xs font-semibold text-[#151617]">
                     Default Terms &amp; Conditions (One per line)
                   </label>
                   <textarea
@@ -405,21 +427,21 @@ export function PaymentSettingsClient({
                         default_terms: e.target.value.split("\n"),
                       }))
                     }
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs"
+                    className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] focus:bg-white focus:border-[#151617] focus:outline-none text-xs text-[#151617]"
                   />
                 </div>
               </div>
 
-              <div className="flex justify-end pt-2 border-t border-slate-100">
+              <div className="flex justify-end pt-3 border-t border-[#E6E8E7]">
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-5 py-2.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-2 shadow-xs"
+                  className="tr-btn-press px-6 py-2.5 rounded-full bg-[#212224] hover:bg-[#151617] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer"
                 >
                   {saving ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                   ) : (
-                    <Save className="w-4 h-4" />
+                    <Save className="w-4 h-4 text-[#F5E0C0]" aria-hidden="true" />
                   )}
                   <span>{saving ? "Saving Settings..." : "Save Default Settings"}</span>
                 </button>

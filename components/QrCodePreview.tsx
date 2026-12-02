@@ -37,7 +37,7 @@ export function QrCodePreview({
   url,
   color,
   colorMode = "solid",
-  gradientColor = "#2563EB",
+  gradientColor = "#C2410C",
   dotStyle = "rounded",
   cornerStyle = "extra-rounded",
   logoUrl,

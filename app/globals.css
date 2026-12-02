@@ -1,10 +1,58 @@
 @import "tailwindcss";
 
+:root {
+  /* Layer 1: Primitives */
+  --tr-mist-200: #e4e6e5;
+  --tr-alabaster-50: #f4f5f4;
+  --tr-stone-150: #eaeceb;
+  --tr-white: #ffffff;
+  --tr-hairline-200: #e6e8e7;
+  --tr-hairline-300: #d0d3d1;
+  --tr-ink-950: #151617;
+  --tr-ink-600: #6a6d6b;
+  --tr-charcoal-900: #212224;
+  --tr-charcoal-800: #2b2c2f;
+  --tr-sand-200: #f5e0c0;
+  --tr-sand-300: #ecd0a6;
+  --tr-champagne-400: #d9c096;
+  --tr-powder-200: #d6e2fa;
+  --tr-powder-300: #bdd1f6;
+  --tr-teal-700: #0f766e;
+
+  /* Layer 2: Semantic Tokens */
+  --color-backdrop: var(--tr-mist-200);
+  --color-background: var(--tr-alabaster-50);
+  --color-surface: var(--tr-white);
+  --color-surface-sheet: var(--tr-stone-150);
+  --color-surface-muted: var(--tr-alabaster-50);
+  --color-border: var(--tr-hairline-200);
+  --color-foreground: var(--tr-ink-950);
+  --color-muted-foreground: var(--tr-ink-600);
+  --color-primary: var(--tr-charcoal-900);
+  --color-primary-hover: var(--tr-ink-950);
+  --color-primary-tint: var(--tr-sand-200);
+  --color-emerald: var(--tr-teal-700);
+
+  /* Layer 3: Motion Tokens */
+  --m-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --m-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --m-in: 150ms;
+  --m-press: 90ms;
+}
+
 @theme inline {
-  --color-background: #f8fafc;
-  --color-foreground: #0f172a;
-  --color-primary: #2563eb;
-  --color-emerald: #10b981;
+  --color-backdrop: var(--tr-mist-200);
+  --color-background: var(--tr-alabaster-50);
+  --color-surface: var(--tr-white);
+  --color-surface-sheet: var(--tr-stone-150);
+  --color-surface-muted: var(--tr-alabaster-50);
+  --color-border: var(--tr-hairline-200);
+  --color-foreground: var(--tr-ink-950);
+  --color-muted-foreground: var(--tr-ink-600);
+  --color-primary: var(--tr-charcoal-900);
+  --color-primary-hover: var(--tr-ink-950);
+  --color-primary-tint: var(--tr-sand-200);
+  --color-emerald: var(--tr-teal-700);
   --font-sans: var(--font-sans);
   --font-heading: var(--font-heading);
   --font-mono: var(--font-mono);
@@ -12,8 +60,48 @@
 
 html,
 body {
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: var(--tr-mist-200);
+  color: var(--tr-ink-950);
+}
+
+/* GPU-composited hover and press feedback */
+@media (hover: hover) and (pointer: fine) {
+  .tr-card-lift {
+    transition:
+      transform var(--m-in) var(--m-ease),
+      border-color var(--m-in) var(--m-ease),
+      box-shadow var(--m-in) var(--m-ease);
+  }
+
+  .tr-card-lift:hover {
+    transform: translateY(-2px);
+    border-color: var(--tr-hairline-300);
+  }
+
+  .tr-btn-press {
+    transition:
+      transform var(--m-in) var(--m-ease),
+      background-color var(--m-in) var(--m-ease),
+      border-color var(--m-in) var(--m-ease),
+      color var(--m-in) var(--m-ease);
+  }
+
+  .tr-btn-press:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+
+  .tr-btn-press:active:not(:disabled) {
+    transform: translateY(1px) scale(0.985);
+    transition-duration: var(--m-press);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-card-lift,
+  .tr-btn-press {
+    transition: none !important;
+    transform: none !important;
+  }
 }
 
 @media print {

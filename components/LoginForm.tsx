@@ -1,9 +1,8 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Nfc,
   Lock,
   Mail,
   Loader2,
@@ -11,8 +10,12 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { useEditorialReveal } from "@/lib/useEditorialReveal";
 
 export function LoginForm({ isConfigured }: { isConfigured: boolean }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  useEditorialReveal(containerRef);
+
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -50,33 +53,41 @@ export function LoginForm({ isConfigured }: { isConfigured: boolean }) {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md space-y-6">
+    <div
+      ref={containerRef}
+      className="min-h-screen bg-[#E4E6E5] text-[#151617] flex flex-col items-center justify-center px-4 py-12"
+    >
+      <div className="w-full max-w-md bg-[#F4F5F4] rounded-[34px] border border-white/80 shadow-[0_28px_80px_-28px_rgba(21,22,23,0.2)] p-4 sm:p-6 space-y-5">
         {/* Brand Header */}
-        <div className="flex flex-col items-center text-center space-y-2">
-          <div className="w-12 h-12 rounded-xl bg-[#2563EB] flex items-center justify-center text-white shadow-sm">
-            <Nfc className="w-6 h-6" />
-          </div>
-          <div className="flex items-center gap-2">
-            <h1 className="font-heading text-2xl font-bold text-slate-900 tracking-tight">
-              TapReview Manager
-            </h1>
-            <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono text-[10px] font-semibold uppercase tracking-wider">
-              Console
+        <div
+          data-reveal-hero
+          className="flex flex-col items-center text-center space-y-2.5 pt-2"
+        >
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#E6E8E7] text-xs font-bold text-[#151617]">
+            <span>
+              TR<span className="text-[#C79C5B]">+</span>
             </span>
+            <span className="text-[#6A6D6B] font-semibold">TapReview Suite</span>
           </div>
-          <p className="text-sm text-slate-500">
-            NFC &amp; Dynamic QR Review Card Reseller Portal
+          <h1 className="font-heading text-3xl font-bold text-[#151617] tracking-[-0.03em] leading-tight">
+            Standees, billing &amp; client jobs cleanly.
+          </h1>
+          <p className="text-sm text-[#6A6D6B] max-w-sm">
+            Sign in to manage dynamic QR &amp; NFC standees, 3-page UPI
+            invoices, and active agency work.
           </p>
         </div>
 
         {/* Setup Warning if env vars missing */}
         {!isConfigured && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 flex items-start gap-3 text-xs text-amber-900">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div
+            data-reveal-hero
+            className="rounded-2xl border border-[#ECD0A6] bg-[#F5E0C0]/60 p-4 flex items-start gap-3 text-xs text-[#151617]"
+          >
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <p className="font-semibold">Supabase Setup Required</p>
-              <p className="mt-0.5 text-amber-800">
+              <p className="font-bold">Supabase Setup Required</p>
+              <p className="mt-0.5 text-[#151617]/80">
                 Add <code className="font-mono">NEXT_PUBLIC_SUPABASE_URL</code>{" "}
                 and{" "}
                 <code className="font-mono">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>{" "}
@@ -88,18 +99,22 @@ export function LoginForm({ isConfigured }: { isConfigured: boolean }) {
         )}
 
         {/* Auth Card */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-6 sm:p-7 space-y-5">
-          <div className="space-y-1 border-b border-slate-100 pb-3.5">
-            <h2 className="font-heading text-base font-bold text-slate-900">
-              Sign In
+        <div
+          data-reveal-hero
+          className="bg-white rounded-[26px] border border-[#E6E8E7] shadow-xs p-6 space-y-5"
+        >
+          <div className="space-y-1 border-b border-[#E6E8E7] pb-3.5">
+            <h2 className="font-heading text-base font-bold text-[#151617]">
+              Workspace Sign In
             </h2>
-            <p className="text-xs text-slate-500">
-              Private console — access is restricted to authorized accounts.
+            <p className="text-xs text-[#6A6D6B]">
+              Private studio console — access is restricted to authorized
+              accounts.
             </p>
           </div>
 
           {error && (
-            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800 font-medium">
+            <div className="rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800 font-medium">
               {error}
             </div>
           )}
@@ -108,12 +123,15 @@ export function LoginForm({ isConfigured }: { isConfigured: boolean }) {
             <div className="space-y-1.5">
               <label
                 htmlFor="email"
-                className="block text-xs font-semibold text-slate-800"
+                className="block text-xs font-semibold text-[#151617]"
               >
                 Account Email
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <Mail
+                  className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6A6D6B]"
+                  aria-hidden="true"
+                />
                 <input
                   id="email"
                   type="email"
@@ -122,7 +140,7 @@ export function LoginForm({ isConfigured }: { isConfigured: boolean }) {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@agency.com"
-                  className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-slate-50 border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-blue-500/15 transition-all"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-2xl bg-[#F4F5F4] border border-[#E6E8E7] text-sm text-[#151617] placeholder:text-[#6A6D6B]/70 focus:bg-white focus:border-[#151617] focus:outline-none transition-colors"
                 />
               </div>
             </div>
@@ -130,12 +148,15 @@ export function LoginForm({ isConfigured }: { isConfigured: boolean }) {
             <div className="space-y-1.5">
               <label
                 htmlFor="password"
-                className="block text-xs font-semibold text-slate-800"
+                className="block text-xs font-semibold text-[#151617]"
               >
                 Password
               </label>
               <div className="relative">
-                <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <Lock
+                  className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6A6D6B]"
+                  aria-hidden="true"
+                />
                 <input
                   id="password"
                   type="password"
@@ -145,7 +166,7 @@ export function LoginForm({ isConfigured }: { isConfigured: boolean }) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
-                  className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-slate-50 border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-blue-500/15 transition-all"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-2xl bg-[#F4F5F4] border border-[#E6E8E7] text-sm text-[#151617] placeholder:text-[#6A6D6B]/70 focus:bg-white focus:border-[#151617] focus:outline-none transition-colors"
                 />
               </div>
             </div>
@@ -153,23 +174,23 @@ export function LoginForm({ isConfigured }: { isConfigured: boolean }) {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-2.5 px-4 rounded-lg bg-[#2563EB] hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 shadow-xs transition-all"
+              className="tr-btn-press w-full py-3 px-5 rounded-full bg-[#212224] hover:bg-[#151617] disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
             >
               {loading ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                   <span>Signing in...</span>
                 </>
               ) : (
                 <>
                   <span>Sign In</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </>
               )}
             </button>
           </form>
 
-          <p className="text-[11px] text-slate-500 text-center leading-relaxed">
+          <p className="text-[11px] text-[#6A6D6B] text-center leading-relaxed">
             Sessions persist automatically across browser restarts via secure
             HTTP cookies.
           </p>

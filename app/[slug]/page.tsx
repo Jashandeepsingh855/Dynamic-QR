@@ -55,38 +55,40 @@ export default async function DynamicSlugRedirectPage({
   }
 
   return (
-    <main className="min-h-screen bg-[#F8FAFC] flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-xs p-8 text-center space-y-5">
-        <div className="mx-auto w-14 h-14 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-800">
-          <Nfc className="w-7 h-7 text-[#2563EB]" />
-        </div>
+    <main className="min-h-screen bg-[#E4E6E5] text-[#151617] flex items-center justify-center px-4 py-12">
+      <div className="w-full max-w-md bg-[#F4F5F4] rounded-[32px] border border-white/80 shadow-[0_28px_72px_-24px_rgba(21,22,23,0.2)] p-3">
+        <div className="bg-white rounded-[26px] border border-[#E6E8E7] p-7 text-center space-y-5">
+          <div className="mx-auto w-14 h-14 rounded-2xl bg-[#212224] flex items-center justify-center text-[#F5E0C0]">
+            <Nfc className="w-7 h-7" aria-hidden="true" />
+          </div>
 
-        <div className="space-y-2">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-mono text-[11px] font-semibold">
-            <ShieldAlert className="w-3.5 h-3.5" />
-            Card Pending Activation
-          </span>
-          <h1 className="font-heading text-xl font-bold text-slate-900">
-            This TapReview Card is not active yet
-          </h1>
-          <p className="text-sm text-slate-500 leading-relaxed">
-            The NFC tag or QR code for{" "}
-            <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 text-slate-700">
-              /{slug}
-            </code>{" "}
-            is currently paused or has not been linked to a review destination.
-          </p>
-        </div>
+          <div className="space-y-2">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F5E0C0] text-[#151617] text-[11px] font-bold">
+              <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
+              Card Pending Activation
+            </span>
+            <h1 className="font-heading text-xl font-bold text-[#151617] tracking-tight">
+              This TapReview standee is paused
+            </h1>
+            <p className="text-sm text-[#6A6D6B] leading-relaxed">
+              The NFC tag or QR code for{" "}
+              <code className="font-mono text-xs bg-[#F4F5F4] px-2 py-0.5 rounded-full border border-[#E6E8E7] text-[#151617]">
+                /{slug}
+              </code>{" "}
+              is currently paused or has not been linked to a review destination.
+            </p>
+          </div>
 
-        <a
-          href={`mailto:support@tapreview.app?subject=${encodeURIComponent(
-            `Activate TapReview Card: ${slug}`
-          )}`}
-          className="inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-sm font-semibold transition-colors shadow-xs"
-        >
-          <Mail className="w-4 h-4" />
-          <span>Contact Reseller Support</span>
-        </a>
+          <a
+            href={`mailto:support@tapreview.app?subject=${encodeURIComponent(
+              `Activate TapReview Card: ${slug}`
+            )}`}
+            className="tr-btn-press inline-flex w-full items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#212224] hover:bg-[#151617] text-white text-sm font-semibold"
+          >
+            <Mail className="w-4 h-4" aria-hidden="true" />
+            <span>Contact Reseller Support</span>
+          </a>
+        </div>
       </div>
     </main>
   );

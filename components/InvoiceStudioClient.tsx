@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -19,6 +19,7 @@ import {
   Pencil,
   Save,
   Download,
+  FilePlus2,
 } from "lucide-react";
 import {
   EMPTY_BILLING_PROFILE,
@@ -46,6 +47,7 @@ import {
   saveBillingProfile,
   saveInvoice,
 } from "@/lib/billing-store";
+import { useEditorialReveal } from "@/lib/useEditorialReveal";
 import { TEMPLATE_LIST, getInvoiceTemplate } from "./billing/templates/registry";
 import { useInvoicePdfDownload } from "./billing/useInvoicePdfDownload";
 import { AppShell } from "./AppShell";
@@ -63,7 +65,7 @@ interface InvoiceStudioClientProps {
 type EditorTab = "client" | "items" | "brand";
 type UpiQrMode = "balance" | "half_advance" | "custom";
 
-const ACCENT_PRESETS = ["#D4F408", "#2563EB", "#10B981", "#F59E0B"] as const;
+const ACCENT_PRESETS = ["#212224", "#C2410C", "#0F766E", "#D9C096"] as const;
 
 export function InvoiceStudioClient({
   userId,
@@ -72,6 +74,7 @@ export function InvoiceStudioClient({
   initialViewMode = "edit",
   initialInvoiceNumber,
 }: InvoiceStudioClientProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
   const { showToast } = useToast();
   const { downloadingKey, downloadInvoicePdf, pdfHostNode } =
@@ -94,6 +97,8 @@ export function InvoiceStudioClient({
   );
   const [upiQrMode, setUpiQrMode] = useState<UpiQrMode>("balance");
   const [customUpiAmount, setCustomUpiAmount] = useState<number>(0);
+
+  useEditorialReveal(containerRef, `${viewMode}-${activeTab}-${loading}`);
 
   useEffect(() => {
     let active = true;
@@ -319,39 +324,55 @@ export function InvoiceStudioClient({
 
   return (
     <AppShell userEmail={userEmail}>
-      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-5 space-y-5 print:p-0 print:m-0 print:max-w-none">
+      <div
+        ref={containerRef}
+        className="space-y-5 pb-8 print:p-0 print:m-0 print:space-y-0"
+      >
         {/* Top Studio Toolbar */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-slate-200 print:hidden">
-          <div className="space-y-1">
-            <div className="flex items-center gap-1.5 font-mono text-[11px] text-slate-500">
-              <Link href="/bills" className="hover:text-slate-900">
-                Bills &amp; Invoices
+        <div
+          data-reveal-hero
+          className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-[#E6E8E7] print:hidden"
+        >
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-1.5 text-xs text-[#6A6D6B]">
+              <Link href="/bills" className="hover:text-[#151617] font-medium">
+                3-Page UPI Invoices
               </Link>
-              <ChevronRight className="w-3.5 h-3.5" />
-              <span className="text-slate-800 font-semibold">
+              <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="text-[#151617] font-bold font-mono">
                 {invoice.id ? invoice.invoice_number : "New Invoice"}
               </span>
             </div>
-            <div className="flex items-center gap-2.5">
-              <h1 className="font-heading text-2xl font-bold text-slate-900 tracking-tight">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="font-heading text-3xl sm:text-4xl font-bold text-[#151617] tracking-[-0.03em]">
                 {viewMode === "invoice"
                   ? `Generated Bill — ${liveInvoice.invoice_number}`
                   : "Invoice & Billing Studio"}
               </h1>
-              <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 font-mono text-[10px] font-semibold text-slate-700">
+              <span className="px-3 py-1 rounded-full bg-[#F5E0C0] text-[11px] font-bold text-[#151617]">
                 {PAYMENT_STATUS_LABELS[liveInvoice.payment_status]}
               </span>
             </div>
           </div>
 
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+            {invoice.id && (
+              <Link
+                href="/bills/new"
+                className="tr-btn-press justify-center px-3.5 py-2 rounded-full bg-white border border-[#E6E8E7] hover:bg-[#EAECEB] text-[#151617] text-xs font-semibold inline-flex items-center gap-1.5"
+              >
+                <FilePlus2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>New Blank</span>
+              </Link>
+            )}
+
             {viewMode === "invoice" ? (
               <button
                 type="button"
                 onClick={() => setViewMode("edit")}
-                className="justify-center px-3 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5"
+                className="tr-btn-press justify-center px-3.5 py-2 rounded-full bg-white border border-[#E6E8E7] hover:bg-[#EAECEB] text-[#151617] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Pencil className="w-3.5 h-3.5" />
+                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Edit Details</span>
               </button>
             ) : (
@@ -361,7 +382,7 @@ export function InvoiceStudioClient({
                 onChange={(e) =>
                   setInvoice((prev) => ({ ...prev, template_id: e.target.value }))
                 }
-                className="col-span-2 sm:col-span-1 px-3 py-2 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-800 focus:border-[#2563EB] focus:outline-none"
+                className="col-span-2 sm:col-span-1 px-3.5 py-2 rounded-full bg-white border border-[#E6E8E7] text-xs font-semibold text-[#151617] focus:border-[#151617] focus:outline-none"
               >
                 {TEMPLATE_LIST.map((tpl) => (
                   <option key={tpl.id} value={tpl.id}>
@@ -374,18 +395,18 @@ export function InvoiceStudioClient({
             <button
               type="button"
               onClick={() => void handleCopyWhatsApp()}
-              className="justify-center px-3 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5"
+              className="tr-btn-press justify-center px-3.5 py-2 rounded-full bg-white border border-[#E6E8E7] hover:bg-[#EAECEB] text-[#151617] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Copy className="w-3.5 h-3.5" />
+              <Copy className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Copy WhatsApp</span>
             </button>
 
             <button
               type="button"
               onClick={handleOpenWhatsApp}
-              className="justify-center px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold inline-flex items-center gap-1.5"
+              className="tr-btn-press justify-center px-3.5 py-2 rounded-full bg-[#F5E0C0] hover:bg-[#ECD0A6] text-[#151617] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <MessageSquare className="w-3.5 h-3.5" />
+              <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Send WhatsApp</span>
             </button>
 
@@ -400,12 +421,12 @@ export function InvoiceStudioClient({
                   upiQrAmount: activeUpiQrAmount,
                 })
               }
-              className="justify-center px-3 py-2 rounded-lg bg-[#0F172A] hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              className="tr-btn-press justify-center px-4 py-2 rounded-full bg-[#D6E2FA] hover:bg-[#BDD1F6] disabled:opacity-60 text-[#151617] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               {downloadingKey ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
               ) : (
-                <Download className="w-3.5 h-3.5" />
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
               )}
               <span>{downloadingKey ? "Preparing PDF..." : "Download PDF"}</span>
             </button>
@@ -413,9 +434,9 @@ export function InvoiceStudioClient({
             <button
               type="button"
               onClick={() => window.print()}
-              className="justify-center px-3 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5"
+              className="tr-btn-press justify-center px-3.5 py-2 rounded-full bg-white border border-[#E6E8E7] hover:bg-[#EAECEB] text-[#151617] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Printer className="w-3.5 h-3.5" />
+              <Printer className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Print</span>
             </button>
 
@@ -423,12 +444,12 @@ export function InvoiceStudioClient({
               type="button"
               disabled={saving}
               onClick={() => void handleGenerateBill()}
-              className="col-span-2 sm:col-span-1 justify-center px-4 py-2.5 sm:py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors"
+              className="tr-btn-press col-span-2 sm:col-span-1 justify-center px-5 py-2.5 sm:py-2 rounded-full bg-[#212224] hover:bg-[#151617] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               {saving ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
               ) : (
-                <CheckCircle2 className="w-3.5 h-3.5" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#F5E0C0]" aria-hidden="true" />
               )}
               <span>
                 {saving
@@ -442,11 +463,11 @@ export function InvoiceStudioClient({
         </div>
 
         {storageMode === "local" && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 flex items-start gap-2.5 text-xs text-amber-900 print:hidden">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div className="rounded-2xl border border-[#ECD0A6] bg-[#F5E0C0]/60 p-3 flex items-start gap-2.5 text-xs text-[#151617] print:hidden">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>
               Local fallback active — run{" "}
-              <code className="font-mono font-semibold">
+              <code className="font-mono font-bold">
                 supabase-billing-setup.sql
               </code>{" "}
               in Supabase SQL Editor to store billing profiles &amp; invoices in
@@ -456,16 +477,19 @@ export function InvoiceStudioClient({
         )}
 
         {loading ? (
-          <div className="py-20 flex items-center justify-center gap-2 text-xs text-slate-500">
-            <Loader2 className="w-4 h-4 animate-spin" />
+          <div className="py-20 flex items-center justify-center gap-2 text-xs text-[#6A6D6B]">
+            <Loader2 className="w-4 h-4 animate-spin text-[#151617]" aria-hidden="true" />
             <span>Loading billing studio...</span>
           </div>
         ) : (
           <>
-            {/* Editor Form Panel (hidden in Generated Invoice View and on print) */}
+            {/* Editor Form Panel */}
             {viewMode === "edit" && (
-              <div className="bg-white rounded-xl border border-slate-200 overflow-hidden print:hidden">
-                <div className="border-b border-slate-200 px-4 pt-3 flex flex-wrap gap-2 bg-slate-50/70">
+              <div
+                data-reveal-hero
+                className="bg-white rounded-[28px] border border-[#E6E8E7] overflow-hidden print:hidden shadow-[0_14px_40px_-24px_rgba(21,22,23,0.1)]"
+              >
+                <div className="border-b border-[#E6E8E7] p-3 flex flex-wrap gap-1.5 bg-[#EAECEB]/75">
                   {(
                     [
                       { id: "client", label: "1. Invoice & Client", icon: FileSpreadsheet },
@@ -480,24 +504,24 @@ export function InvoiceStudioClient({
                         key={tab.id}
                         type="button"
                         onClick={() => setActiveTab(tab.id)}
-                        className={`px-3.5 py-2 rounded-t-lg text-xs font-semibold inline-flex items-center gap-1.5 border-b-2 transition-colors ${
+                        className={`px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                           active
-                            ? "bg-white text-[#2563EB] border-[#2563EB]"
-                            : "text-slate-600 border-transparent hover:text-slate-900"
+                            ? "bg-[#212224] text-white shadow-xs"
+                            : "bg-white/75 text-[#6A6D6B] hover:text-[#151617] hover:bg-white"
                         }`}
                       >
-                        <Icon className="w-3.5 h-3.5" />
+                        <Icon className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>{tab.label}</span>
                       </button>
                     );
                   })}
                 </div>
 
-                <div className="p-5">
+                <div className="p-5 sm:p-6">
                   {activeTab === "client" && (
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                       <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-slate-800">
+                        <label className="block text-xs font-semibold text-[#151617]">
                           Document Type
                         </label>
                         <select
@@ -508,7 +532,7 @@ export function InvoiceStudioClient({
                               doc_type: e.target.value as InvoiceDocType,
                             }))
                           }
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-900"
+                          className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] text-xs font-semibold text-[#151617]"
                         >
                           <option value="INVOICE">INVOICE</option>
                           <option value="ESTIMATE">ESTIMATE</option>
@@ -517,7 +541,7 @@ export function InvoiceStudioClient({
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-slate-800">
+                        <label className="block text-xs font-semibold text-[#151617]">
                           Invoice Number (Auto if blank)
                         </label>
                         <input
@@ -527,12 +551,12 @@ export function InvoiceStudioClient({
                             setInvoice((p) => ({ ...p, invoice_number: e.target.value }))
                           }
                           placeholder="INV-2026-001"
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 font-mono text-xs text-slate-900"
+                          className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] focus:bg-white focus:border-[#151617] focus:outline-none font-mono text-xs text-[#151617]"
                         />
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-slate-800">
+                        <label className="block text-xs font-semibold text-[#151617]">
                           Status
                         </label>
                         <select
@@ -540,7 +564,7 @@ export function InvoiceStudioClient({
                           onChange={(e) =>
                             handlePaymentStatusChange(e.target.value as PaymentStatus)
                           }
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-900"
+                          className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] text-xs font-semibold text-[#151617]"
                         >
                           {Object.entries(PAYMENT_STATUS_LABELS).map(([k, label]) => (
                             <option key={k} value={k}>
@@ -551,7 +575,7 @@ export function InvoiceStudioClient({
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-slate-800">
+                        <label className="block text-xs font-semibold text-[#151617]">
                           Issue Date
                         </label>
                         <input
@@ -560,12 +584,12 @@ export function InvoiceStudioClient({
                           onChange={(e) =>
                             setInvoice((p) => ({ ...p, issue_date: e.target.value }))
                           }
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
+                          className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] text-xs text-[#151617]"
                         />
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-slate-800">
+                        <label className="block text-xs font-semibold text-[#151617]">
                           Due Date
                         </label>
                         <input
@@ -578,12 +602,12 @@ export function InvoiceStudioClient({
                               delivery_date: p.id ? p.delivery_date : e.target.value,
                             }))
                           }
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
+                          className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] text-xs text-[#151617]"
                         />
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-slate-800">
+                        <label className="block text-xs font-semibold text-[#151617]">
                           Project Title
                         </label>
                         <input
@@ -593,12 +617,12 @@ export function InvoiceStudioClient({
                             setInvoice((p) => ({ ...p, project_title: e.target.value }))
                           }
                           placeholder="e.g. Website, Menu & NFC Package"
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
+                          className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] focus:bg-white focus:border-[#151617] focus:outline-none text-xs text-[#151617]"
                         />
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-slate-800">
+                        <label className="block text-xs font-semibold text-[#151617]">
                           Client Name *
                         </label>
                         <input
@@ -608,12 +632,12 @@ export function InvoiceStudioClient({
                             setInvoice((p) => ({ ...p, client_name: e.target.value }))
                           }
                           placeholder="e.g. Sharma Sweets & Cafe"
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
+                          className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] focus:bg-white focus:border-[#151617] focus:outline-none text-xs text-[#151617]"
                         />
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-slate-800">
+                        <label className="block text-xs font-semibold text-[#151617]">
                           Client Phone (WhatsApp)
                         </label>
                         <input
@@ -623,12 +647,12 @@ export function InvoiceStudioClient({
                             setInvoice((p) => ({ ...p, client_phone: e.target.value }))
                           }
                           placeholder="+91 98765 00000"
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
+                          className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] focus:bg-white focus:border-[#151617] focus:outline-none text-xs text-[#151617]"
                         />
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-slate-800">
+                        <label className="block text-xs font-semibold text-[#151617]">
                           Client Email
                         </label>
                         <input
@@ -638,12 +662,12 @@ export function InvoiceStudioClient({
                             setInvoice((p) => ({ ...p, client_email: e.target.value }))
                           }
                           placeholder="client@business.com"
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
+                          className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] focus:bg-white focus:border-[#151617] focus:outline-none text-xs text-[#151617]"
                         />
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-slate-800">
+                        <label className="block text-xs font-semibold text-[#151617]">
                           Client Address
                         </label>
                         <input
@@ -653,12 +677,12 @@ export function InvoiceStudioClient({
                             setInvoice((p) => ({ ...p, client_address: e.target.value }))
                           }
                           placeholder="City, State"
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
+                          className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] focus:bg-white focus:border-[#151617] focus:outline-none text-xs text-[#151617]"
                         />
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-slate-800">
+                        <label className="block text-xs font-semibold text-[#151617]">
                           Client GSTIN (Optional)
                         </label>
                         <input
@@ -671,7 +695,7 @@ export function InvoiceStudioClient({
                             }))
                           }
                           placeholder="Optional GSTIN"
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 font-mono text-xs text-slate-900"
+                          className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] focus:bg-white focus:border-[#151617] focus:outline-none font-mono text-xs text-[#151617]"
                         />
                       </div>
                     </div>
@@ -681,7 +705,7 @@ export function InvoiceStudioClient({
                     <div className="space-y-4">
                       {/* Quick Presets */}
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[11px] font-semibold text-slate-500 mr-1">
+                        <span className="text-[11px] font-semibold text-[#6A6D6B] mr-1">
                           Quick Add:
                         </span>
                         {QUICK_SERVICE_PRESETS.map((preset) => (
@@ -689,7 +713,7 @@ export function InvoiceStudioClient({
                             key={preset.label}
                             type="button"
                             onClick={() => addPresetItem(preset)}
-                            className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 text-[11px] font-semibold transition-colors"
+                            className="px-3 py-1 rounded-full bg-[#F5E0C0]/60 hover:bg-[#F5E0C0] text-[#151617] text-[11px] font-semibold transition-colors cursor-pointer"
                           >
                             {preset.label}
                           </button>
@@ -701,7 +725,7 @@ export function InvoiceStudioClient({
                         {computedItems.map((item, idx) => (
                           <div
                             key={idx}
-                            className="grid grid-cols-12 gap-2 items-center p-2.5 rounded-lg bg-slate-50 border border-slate-200"
+                            className="grid grid-cols-12 gap-2 items-end sm:items-center p-3 rounded-2xl bg-[#F4F5F4] border border-[#E6E8E7]"
                           >
                             <div className="col-span-12 sm:col-span-7">
                               <input
@@ -718,12 +742,12 @@ export function InvoiceStudioClient({
                                   });
                                 }}
                                 placeholder="Service description (e.g. Menu Design, Reel Edit, NFC Card)"
-                                className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs text-slate-900"
+                                className="w-full px-3 py-2 rounded-xl border border-[#E6E8E7] bg-white text-xs text-[#151617]"
                               />
                             </div>
 
-                            <div className="col-span-4 sm:col-span-1">
-                              <span className="sm:hidden block text-[10px] font-semibold text-slate-500 mb-0.5">
+                            <div className="col-span-3 sm:col-span-1">
+                              <span className="sm:hidden block text-[10px] font-semibold text-[#6A6D6B] mb-0.5">
                                 Qty
                               </span>
                               <input
@@ -737,12 +761,12 @@ export function InvoiceStudioClient({
                                     quantity: Number(e.target.value) || 0,
                                   })
                                 }
-                                className="w-full px-2 py-1.5 rounded-md border border-slate-300 bg-white font-mono text-xs text-center text-slate-900"
+                                className="w-full px-2 py-2 rounded-xl border border-[#E6E8E7] bg-white font-mono text-xs text-center text-[#151617]"
                               />
                             </div>
 
                             <div className="col-span-5 sm:col-span-2">
-                              <span className="sm:hidden block text-[10px] font-semibold text-slate-500 mb-0.5">
+                              <span className="sm:hidden block text-[10px] font-semibold text-[#6A6D6B] mb-0.5">
                                 Rate (₹)
                               </span>
                               <input
@@ -756,22 +780,22 @@ export function InvoiceStudioClient({
                                     unit_rate: Number(e.target.value) || 0,
                                   })
                                 }
-                                className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white font-mono text-xs text-right text-slate-900"
+                                className="w-full px-2.5 py-2 rounded-xl border border-[#E6E8E7] bg-white font-mono text-xs text-right text-[#151617]"
                               />
                             </div>
 
-                            <div className="col-span-2 sm:col-span-1 text-right font-mono text-xs font-bold text-slate-900 pt-4 sm:pt-0">
+                            <div className="col-span-3 sm:col-span-1 text-right font-mono text-xs font-bold text-[#151617] py-2 sm:py-0 truncate">
                               {formatInr(item.line_total)}
                             </div>
 
-                            <div className="col-span-1 text-right pt-4 sm:pt-0">
+                            <div className="col-span-1 text-right py-1.5 sm:py-0">
                               <button
                                 type="button"
                                 onClick={() => removeItem(idx)}
                                 aria-label="Remove line item"
-                                className="p-1 text-slate-400 hover:text-rose-600 rounded"
+                                className="p-1 text-[#6A6D6B] hover:text-[#DC2626] rounded cursor-pointer"
                               >
-                                <Trash2 className="w-4 h-4" />
+                                <Trash2 className="w-4 h-4" aria-hidden="true" />
                               </button>
                             </div>
                           </div>
@@ -794,9 +818,9 @@ export function InvoiceStudioClient({
                               },
                             ])
                           }
-                          className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-semibold text-slate-800 inline-flex items-center gap-1"
+                          className="px-3.5 py-1.5 rounded-full bg-[#F4F5F4] hover:bg-[#EAECEB] border border-[#E6E8E7] text-xs font-semibold text-[#151617] inline-flex items-center gap-1 cursor-pointer"
                         >
-                          <Plus className="w-3.5 h-3.5" />
+                          <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Add Line Item</span>
                         </button>
 
@@ -811,16 +835,16 @@ export function InvoiceStudioClient({
                                   gst_enabled: e.target.checked,
                                 }))
                               }
-                              className="rounded border-slate-300"
+                              className="rounded border-[#E6E8E7]"
                             />
-                            <span className="font-semibold text-slate-800">
+                            <span className="font-semibold text-[#151617]">
                               Apply GST
                             </span>
                           </label>
 
                           {invoice.gst_enabled && (
                             <div className="flex items-center gap-1.5">
-                              <span className="text-slate-500">Rate %</span>
+                              <span className="text-[#6A6D6B]">Rate %</span>
                               <input
                                 type="number"
                                 min={0}
@@ -832,13 +856,13 @@ export function InvoiceStudioClient({
                                     gst_rate: Number(e.target.value) || 0,
                                   }))
                                 }
-                                className="w-16 px-2 py-1 rounded border border-slate-300 font-mono text-xs text-center"
+                                className="w-16 px-2 py-1 rounded-full border border-[#E6E8E7] font-mono text-xs text-center"
                               />
                             </div>
                           )}
 
                           <div className="flex items-center gap-1.5">
-                            <span className="text-slate-500">Discount (₹)</span>
+                            <span className="text-[#6A6D6B]">Discount (₹)</span>
                             <input
                               type="number"
                               min={0}
@@ -849,16 +873,16 @@ export function InvoiceStudioClient({
                                   discount_amount: Number(e.target.value) || 0,
                                 }))
                               }
-                              className="w-24 px-2 py-1 rounded border border-slate-300 font-mono text-xs text-right"
+                              className="w-24 px-2.5 py-1 rounded-full border border-[#E6E8E7] font-mono text-xs text-right"
                             />
                           </div>
                         </div>
                       </div>
 
                       {/* Advance Paid, Payment Status & Dynamic UPI QR Target */}
-                      <div className="grid grid-cols-1 md:grid-cols-4 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                      <div className="grid grid-cols-1 md:grid-cols-4 gap-3 p-4 rounded-[24px] bg-[#EAECEB]">
                         <div className="space-y-1">
-                          <label className="block text-[11px] font-semibold text-slate-700">
+                          <label className="block text-[11px] font-semibold text-[#151617]">
                             Advance / Paid (₹)
                           </label>
                           <input
@@ -871,12 +895,12 @@ export function InvoiceStudioClient({
                                 advance_amount: Number(e.target.value) || 0,
                               }))
                             }
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs text-slate-900"
+                            className="w-full px-3 py-2 rounded-2xl border border-[#E6E8E7] bg-white font-mono text-xs text-[#151617]"
                           />
                         </div>
 
                         <div className="space-y-1">
-                          <label className="block text-[11px] font-semibold text-slate-700">
+                          <label className="block text-[11px] font-semibold text-[#151617]">
                             Payment Status
                           </label>
                           <select
@@ -884,7 +908,7 @@ export function InvoiceStudioClient({
                             onChange={(e) =>
                               handlePaymentStatusChange(e.target.value as PaymentStatus)
                             }
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900"
+                            className="w-full px-3 py-2 rounded-2xl border border-[#E6E8E7] bg-white text-xs font-semibold text-[#151617]"
                           >
                             {Object.entries(PAYMENT_STATUS_LABELS).map(([k, lbl]) => (
                               <option key={k} value={k}>
@@ -895,13 +919,13 @@ export function InvoiceStudioClient({
                         </div>
 
                         <div className="space-y-1">
-                          <label className="block text-[11px] font-semibold text-slate-700">
+                          <label className="block text-[11px] font-semibold text-[#151617]">
                             UPI Payment QR Amount
                           </label>
                           <select
                             value={upiQrMode}
                             onChange={(e) => setUpiQrMode(e.target.value as UpiQrMode)}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900"
+                            className="w-full px-3 py-2 rounded-2xl border border-[#E6E8E7] bg-white text-xs font-semibold text-[#151617]"
                           >
                             <option value="balance">
                               Balance Due ({formatInr(liveInvoice.balance_due)})
@@ -916,7 +940,7 @@ export function InvoiceStudioClient({
                         <div className="space-y-1">
                           {upiQrMode === "custom" ? (
                             <>
-                              <label className="block text-[11px] font-semibold text-slate-700">
+                              <label className="block text-[11px] font-semibold text-[#151617]">
                                 Custom UPI QR (₹)
                               </label>
                               <input
@@ -926,15 +950,15 @@ export function InvoiceStudioClient({
                                 onChange={(e) =>
                                   setCustomUpiAmount(Number(e.target.value) || 0)
                                 }
-                                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs"
+                                className="w-full px-3 py-2 rounded-2xl border border-[#E6E8E7] bg-white font-mono text-xs"
                               />
                             </>
                           ) : (
                             <>
-                              <span className="block text-[11px] font-semibold text-slate-700">
+                              <span className="block text-[11px] font-semibold text-[#151617]">
                                 Remaining Balance Due
                               </span>
-                              <div className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-mono text-xs font-bold text-slate-900">
+                              <div className="px-3 py-2 rounded-2xl bg-[#D6E2FA] font-mono text-xs font-bold text-[#151617]">
                                 {formatInr(liveInvoice.balance_due)}
                               </div>
                             </>
@@ -943,7 +967,7 @@ export function InvoiceStudioClient({
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-slate-800">
+                        <label className="block text-xs font-semibold text-[#151617]">
                           Extra Invoice Notes (Optional)
                         </label>
                         <input
@@ -953,7 +977,7 @@ export function InvoiceStudioClient({
                             setInvoice((p) => ({ ...p, notes: e.target.value }))
                           }
                           placeholder="e.g. All deliverables shared digitally via Google Drive."
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
+                          className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] focus:bg-white focus:border-[#151617] focus:outline-none text-xs text-[#151617]"
                         />
                       </div>
                     </div>
@@ -963,7 +987,7 @@ export function InvoiceStudioClient({
                     <div className="space-y-5">
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div className="space-y-1.5">
-                          <label className="block text-xs font-semibold text-slate-800">
+                          <label className="block text-xs font-semibold text-[#151617]">
                             Your Brand / Studio Name
                           </label>
                           <input
@@ -973,12 +997,12 @@ export function InvoiceStudioClient({
                               setProfile((p) => ({ ...p, brand_name: e.target.value }))
                             }
                             placeholder="e.g. Studio North"
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
+                            className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] text-xs text-[#151617]"
                           />
                         </div>
 
                         <div className="space-y-1.5">
-                          <label className="block text-xs font-semibold text-slate-800">
+                          <label className="block text-xs font-semibold text-[#151617]">
                             Tagline
                           </label>
                           <input
@@ -988,12 +1012,12 @@ export function InvoiceStudioClient({
                               setProfile((p) => ({ ...p, tagline: e.target.value }))
                             }
                             placeholder="e.g. CREATIVE AGENCY"
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
+                            className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] text-xs text-[#151617]"
                           />
                         </div>
 
                         <div className="space-y-1.5">
-                          <label className="block text-xs font-semibold text-slate-800">
+                          <label className="block text-xs font-semibold text-[#151617]">
                             Accent Highlight Color
                           </label>
                           <div className="flex items-center gap-2">
@@ -1004,10 +1028,10 @@ export function InvoiceStudioClient({
                                 onClick={() =>
                                   setProfile((p) => ({ ...p, accent_color: hex }))
                                 }
-                                className={`w-7 h-7 rounded-full border-2 ${
+                                className={`w-7 h-7 rounded-full border-2 cursor-pointer ${
                                   profile.accent_color.toUpperCase() === hex
-                                    ? "border-slate-900 scale-110"
-                                    : "border-slate-200"
+                                    ? "border-[#151617] scale-110"
+                                    : "border-[#E6E8E7]"
                                 }`}
                                 style={{ backgroundColor: hex }}
                                 aria-label={`Select accent ${hex}`}
@@ -1015,21 +1039,22 @@ export function InvoiceStudioClient({
                             ))}
                             <input
                               type="color"
-                              value={profile.accent_color || "#D4F408"}
+                              aria-label="Custom invoice accent color"
+                              value={profile.accent_color || "#212224"}
                               onChange={(e) =>
                                 setProfile((p) => ({
                                   ...p,
                                   accent_color: e.target.value,
                                 }))
                               }
-                              className="w-8 h-8 rounded border border-slate-300 cursor-pointer p-0.5"
+                              className="w-8 h-8 rounded-full border border-[#E6E8E7] cursor-pointer p-0.5"
                             />
                           </div>
                         </div>
                       </div>
 
                       <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-slate-800">
+                        <label className="block text-xs font-semibold text-[#151617]">
                           Studio Logo (Uploaded to Supabase Storage)
                         </label>
                         <LogoUploader
@@ -1043,7 +1068,7 @@ export function InvoiceStudioClient({
 
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div className="space-y-1.5">
-                          <label className="block text-xs font-semibold text-slate-800">
+                          <label className="block text-xs font-semibold text-[#151617]">
                             Contact Email
                           </label>
                           <input
@@ -1056,11 +1081,11 @@ export function InvoiceStudioClient({
                               }))
                             }
                             placeholder="hello@yourstudio.com"
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs"
+                            className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] text-xs"
                           />
                         </div>
                         <div className="space-y-1.5">
-                          <label className="block text-xs font-semibold text-slate-800">
+                          <label className="block text-xs font-semibold text-[#151617]">
                             Phone
                           </label>
                           <input
@@ -1070,11 +1095,11 @@ export function InvoiceStudioClient({
                               setProfile((p) => ({ ...p, phone: e.target.value }))
                             }
                             placeholder="+91 98765 43210"
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs"
+                            className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] text-xs"
                           />
                         </div>
                         <div className="space-y-1.5">
-                          <label className="block text-xs font-semibold text-slate-800">
+                          <label className="block text-xs font-semibold text-[#151617]">
                             Website
                           </label>
                           <input
@@ -1084,14 +1109,14 @@ export function InvoiceStudioClient({
                               setProfile((p) => ({ ...p, website: e.target.value }))
                             }
                             placeholder="www.yourstudio.com"
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs"
+                            className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] text-xs"
                           />
                         </div>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
                         <div className="space-y-1.5">
-                          <label className="block text-xs font-semibold text-slate-800">
+                          <label className="block text-xs font-semibold text-[#151617]">
                             UPI ID (Enables Live UPI QR)
                           </label>
                           <input
@@ -1101,11 +1126,11 @@ export function InvoiceStudioClient({
                               setProfile((p) => ({ ...p, upi_id: e.target.value }))
                             }
                             placeholder="studio@upi"
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 font-mono text-xs"
+                            className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] font-mono text-xs"
                           />
                         </div>
                         <div className="space-y-1.5">
-                          <label className="block text-xs font-semibold text-slate-800">
+                          <label className="block text-xs font-semibold text-[#151617]">
                             Bank Name
                           </label>
                           <input
@@ -1115,11 +1140,11 @@ export function InvoiceStudioClient({
                               setProfile((p) => ({ ...p, bank_name: e.target.value }))
                             }
                             placeholder="Bank Name"
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs"
+                            className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] text-xs"
                           />
                         </div>
                         <div className="space-y-1.5">
-                          <label className="block text-xs font-semibold text-slate-800">
+                          <label className="block text-xs font-semibold text-[#151617]">
                             Account Number
                           </label>
                           <input
@@ -1132,11 +1157,11 @@ export function InvoiceStudioClient({
                               }))
                             }
                             placeholder="0000 0000 0000"
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 font-mono text-xs"
+                            className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] font-mono text-xs"
                           />
                         </div>
                         <div className="space-y-1.5">
-                          <label className="block text-xs font-semibold text-slate-800">
+                          <label className="block text-xs font-semibold text-[#151617]">
                             IFSC Code
                           </label>
                           <input
@@ -1146,14 +1171,14 @@ export function InvoiceStudioClient({
                               setProfile((p) => ({ ...p, ifsc: e.target.value }))
                             }
                             placeholder="SBIN0000000"
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 font-mono text-xs"
+                            className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] font-mono text-xs"
                           />
                         </div>
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-1.5">
-                          <label className="block text-xs font-semibold text-slate-800">
+                          <label className="block text-xs font-semibold text-[#151617]">
                             Cover Pillars (comma separated)
                           </label>
                           <input
@@ -1168,12 +1193,12 @@ export function InvoiceStudioClient({
                                   .filter(Boolean),
                               }))
                             }
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs"
+                            className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] text-xs"
                           />
                         </div>
 
                         <div className="space-y-1.5">
-                          <label className="block text-xs font-semibold text-slate-800">
+                          <label className="block text-xs font-semibold text-[#151617]">
                             Default Terms (one per line)
                           </label>
                           <textarea
@@ -1185,20 +1210,20 @@ export function InvoiceStudioClient({
                                 default_terms: e.target.value.split("\n"),
                               }))
                             }
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs"
+                            className="w-full px-3.5 py-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] text-xs"
                           />
                         </div>
                       </div>
 
                       <div className="space-y-2">
-                        <label className="block text-xs font-semibold text-slate-800">
+                        <label className="block text-xs font-semibold text-[#151617]">
                           Back Panel Service Tiles (6 tiles)
                         </label>
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                           {profile.service_tiles.slice(0, 6).map((tile, idx) => (
                             <div
                               key={idx}
-                              className="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-slate-50"
+                              className="flex items-center gap-2 p-2.5 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4]"
                             >
                               <select
                                 value={tile.icon}
@@ -1210,7 +1235,7 @@ export function InvoiceStudioClient({
                                     ),
                                   }))
                                 }
-                                className="px-2 py-1 rounded border border-slate-300 bg-white text-[11px]"
+                                className="px-2.5 py-1.5 rounded-xl border border-[#E6E8E7] bg-white text-[11px]"
                               >
                                 <option value="video">Video</option>
                                 <option value="code">Web</option>
@@ -1231,7 +1256,7 @@ export function InvoiceStudioClient({
                                     ),
                                   }))
                                 }
-                                className="flex-1 px-2 py-1 rounded border border-slate-300 bg-white text-xs min-w-0"
+                                className="flex-1 px-2.5 py-1.5 rounded-xl border border-[#E6E8E7] bg-white text-xs min-w-0"
                               />
                             </div>
                           ))}
@@ -1243,12 +1268,12 @@ export function InvoiceStudioClient({
                           type="button"
                           disabled={savingBrand}
                           onClick={() => void handleSaveBrandProfile()}
-                          className="px-4 py-2 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                          className="tr-btn-press px-5 py-2.5 rounded-full bg-[#212224] hover:bg-[#151617] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           {savingBrand ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                           ) : (
-                            <Save className="w-3.5 h-3.5" />
+                            <Save className="w-3.5 h-3.5 text-[#F5E0C0]" aria-hidden="true" />
                           )}
                           <span>Save Brand Profile for Future Invoices</span>
                         </button>
@@ -1259,17 +1284,21 @@ export function InvoiceStudioClient({
               </div>
             )}
 
-            {/* Live Tri-Fold Preview Stage */}
-            <div className="space-y-2 print:space-y-0">
-              <div className="flex items-center justify-between text-xs text-slate-500 print:hidden">
+            {/* Live Tri-Fold Preview Stage inside Elevated Stone Sheet */}
+            <div
+              data-reveal-section
+              className="bg-[#EAECEB] rounded-[30px] p-4 sm:p-6 space-y-3 print:bg-white print:p-0 print:rounded-none print:space-y-0"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#6A6D6B] print:hidden">
                 <span>
-                  Live Preview — <strong className="text-slate-800">{templateDef.name}</strong>
+                  Live Preview —{" "}
+                  <strong className="text-[#151617]">{templateDef.name}</strong>
                 </span>
                 <span className="font-mono text-[11px]">
-                  Tip: Print / Save PDF exports 3 separate portrait A4 pages
+                  Print / Save PDF exports 3 separate portrait A4 pages
                 </span>
               </div>
-              <div className="overflow-x-auto pb-4 print:overflow-visible print:pb-0">
+              <div className="overflow-x-auto pb-2 print:overflow-visible print:pb-0">
                 <TemplateComponent
                   invoice={liveInvoice}
                   items={computedItems}

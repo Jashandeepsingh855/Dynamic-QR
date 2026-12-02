@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Nfc,
   Flame,
   Trophy,
-  Activity,
   PlusCircle,
   Search,
   Copy,
@@ -17,6 +16,12 @@ import {
   Pencil,
   Loader2,
   X,
+  ArrowUpRight,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  Receipt,
+  QrCode,
 } from "lucide-react";
 import { Card } from "@/lib/types";
 import { computeDashboardStats } from "@/lib/cards";
@@ -31,6 +36,7 @@ import { loadInvoices } from "@/lib/billing-store";
 import { createClient } from "@/lib/supabase/client";
 import { downloadPrintReadyQrPng } from "@/lib/qr";
 import { useOrigin } from "@/lib/useOrigin";
+import { useEditorialReveal } from "@/lib/useEditorialReveal";
 import { AppShell } from "./AppShell";
 import { QrCodePreview } from "./QrCodePreview";
 import { EditCardModal } from "./EditCardModal";
@@ -44,21 +50,33 @@ interface DashboardClientProps {
 
 type StatusFilter = "all" | "active" | "paused";
 
+const SERVICE_CATEGORIES = [
+  { key: "video_editing", label: "Video Editing", tone: "sand" as const },
+  { key: "web_menu", label: "Websites & Menus", tone: "blue" as const },
+  { key: "qr_nfc", label: "QR & NFC Cards", tone: "sand" as const },
+  { key: "mixed", label: "Mixed Services", tone: "blue" as const },
+] as const;
+
 export function DashboardClient({
   initialCards,
   userId,
   userEmail,
 }: DashboardClientProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const { showToast } = useToast();
+
   const [cards, setCards] = useState<Card[]>(initialCards);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [spotlightIndex, setSpotlightIndex] = useState(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [editingCard, setEditingCard] = useState<Card | null>(null);
   const [previewCard, setPreviewCard] = useState<Card | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
+
+  useEditorialReveal(containerRef, `${statusFilter}-${cards.length}`);
 
   useEffect(() => {
     let active = true;
@@ -78,6 +96,14 @@ export function DashboardClient({
     () => computeMonthlySalesBreakdown(invoices)[0] ?? null,
     [invoices]
   );
+  const totalPendingBalance = useMemo(
+    () =>
+      Object.values(servicePending).reduce(
+        (sum, row) => sum + Number(row.pendingBalance || 0),
+        0
+      ),
+    [servicePending]
+  );
 
   useEffect(() => {
     if (!previewCard) return;
@@ -89,10 +115,12 @@ export function DashboardClient({
   }, [previewCard]);
 
   const origin = useOrigin();
-
   const displayHost = origin.replace(/^https?:\/\//, "");
-
   const stats = useMemo(() => computeDashboardStats(cards), [cards]);
+
+  const safeSpotlightIdx =
+    cards.length > 0 ? Math.min(spotlightIndex, cards.length - 1) : 0;
+  const spotlightCard = cards[safeSpotlightIdx] ?? null;
 
   const filteredCards = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -157,7 +185,7 @@ export function DashboardClient({
     try {
       await downloadPrintReadyQrPng({
         url: `${origin}/${card.slug}`,
-        qrColor: card.qr_color || "#0F172A",
+        qrColor: card.qr_color || "#151617",
         logoUrl: card.logo_url,
         labelText: card.qr_label || `Review ${card.business_name}`,
         slug: card.slug,
@@ -203,204 +231,486 @@ export function DashboardClient({
     }
   }
 
+  function cycleSpotlight(delta: number) {
+    if (cards.length <= 1) return;
+    setSpotlightIndex((prev) => (prev + delta + cards.length) % cards.length);
+  }
+
   return (
     <AppShell
       userEmail={userEmail}
       searchQuery={search}
       onSearchChange={setSearch}
     >
-      <div className="p-4 sm:p-6 max-w-[1540px] mx-auto space-y-5">
-        {/* Page Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pt-1">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded border border-slate-200 bg-white text-slate-700 font-mono text-[10px] font-semibold uppercase tracking-wide">
-                NFC &amp; QR Fleet
-              </span>
-              <span className="text-slate-500 text-xs flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
-                Real-time Cloud Redirects
-              </span>
-            </div>
-            <h1 className="font-heading text-2xl sm:text-[26px] font-bold text-slate-900 tracking-tight">
-              Client Cards &amp; NFC Vault
-            </h1>
-            <p className="text-sm text-slate-500 max-w-2xl">
-              Manage dynamic review redirects, monitor NFC tap &amp; QR scan
-              totals, and export print-ready artwork for client cards.
-            </p>
-          </div>
+      <div ref={containerRef} className="space-y-6 pb-8">
+        {/* Unified Asymmetric Grid: Mobile prioritizes Spotlight -> Standees -> Billing; Desktop shows Spotlight + Billing side-by-side then Standees */}
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+          {/* Left Stage: Editorial Title + Dark Charcoal Spotlight + 3 Workflow Cards */}
+          <div className="xl:col-span-7 order-1 xl:order-1 space-y-5">
+            <div
+              data-reveal-hero
+              className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center pt-1"
+            >
+              {/* Left Numeric Hierarchy */}
+              <div className="md:col-span-5 flex flex-col justify-between gap-4">
+                <div className="space-y-2">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F5E0C0] text-[#151617] text-[11px] font-bold">
+                    QR &amp; NFC Standees
+                  </span>
+                  <h1 className="font-heading text-3xl sm:text-[34px] font-bold text-[#151617] tracking-[-0.03em] leading-[1.12]">
+                    Client standees &amp; review links
+                  </h1>
+                </div>
 
-          <Link
-            href="/cards/new"
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-all shrink-0"
-          >
-            <PlusCircle className="w-4 h-4" />
-            <span>Create New NFC/QR Card</span>
-          </Link>
-        </div>
+                <div className="space-y-1">
+                  <p className="font-heading text-5xl font-bold text-[#151617] tracking-[-0.04em] leading-none">
+                    {stats.totalCards}
+                  </p>
+                  <p className="text-xs font-medium text-[#6A6D6B]">
+                    {stats.activeCards} Active · {stats.pausedCards} Paused ·{" "}
+                    {stats.totalScans.toLocaleString()} Scans
+                  </p>
+                </div>
 
-        {/* 4 Top KPI Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="bg-white rounded-xl p-4 border border-slate-200 flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">
-                Total Saved Cards
-              </span>
-              <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-100 text-[#2563EB] flex items-center justify-center">
-                <Nfc className="w-4 h-4" />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href="/cards/new"
+                    aria-label="Create new standee"
+                    className="tr-btn-press w-11 h-11 rounded-full bg-white border border-[#E6E8E7] hover:bg-[#EAECEB] text-[#151617] flex items-center justify-center shadow-xs"
+                    title="Create New Standee"
+                  >
+                    <Plus className="w-4 h-4" aria-hidden="true" />
+                  </Link>
+                  <Link
+                    href="/bills/new"
+                    className="tr-btn-press inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-white border border-[#E6E8E7] hover:bg-[#EAECEB] text-[#151617] text-xs font-semibold"
+                  >
+                    <Receipt className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>New 3-Page Invoice</span>
+                  </Link>
+                </div>
               </div>
-            </div>
-            <div className="mt-3">
-              <div className="flex items-baseline gap-2">
-                <span className="font-heading text-2xl font-bold text-slate-900">
-                  {stats.totalCards}
-                </span>
-                <span className="text-xs text-slate-500">saved cards</span>
-              </div>
-            </div>
-          </div>
 
-          <div className="bg-white rounded-xl p-4 border border-slate-200 flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">
-                Total Lifetime Taps &amp; Scans
-              </span>
-              <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-100 text-[#10B981] flex items-center justify-center">
-                <Flame className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-3">
-              <div className="flex items-baseline gap-2">
-                <span className="font-heading text-2xl font-bold text-slate-900">
-                  {stats.totalScans.toLocaleString()}
-                </span>
-                <span className="text-xs text-slate-500">total redirects</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-xl p-4 border border-slate-200 flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">
-                Top Performing Business
-              </span>
-              <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center">
-                <Trophy className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-3 space-y-1.5">
-              <p className="font-heading text-sm font-bold text-slate-900 truncate">
-                {stats.topCard ? stats.topCard.business_name : "No cards yet"}
-              </p>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[11px] font-semibold text-slate-700">
-                {stats.topCard ? `${stats.topCard.scan_count} scans` : "0 scans"}
-              </span>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-xl p-4 border border-slate-200 flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500">
-                Active vs. Paused Cards
-              </span>
-              <div className="w-8 h-8 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center">
-                <Activity className="w-4 h-4" />
-              </div>
-            </div>
-            <div className="mt-3 flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-mono text-xs font-semibold">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
-                {stats.activeCards} Active
-              </span>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-600 font-mono text-xs font-semibold">
-                {stats.pausedCards} Paused
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Saved Businesses & Cards Table */}
-        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-          {/* Toolbar */}
-          <div className="p-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-1 p-0.5 bg-slate-100 border border-slate-200 rounded-lg w-full sm:w-fit overflow-x-auto">
-              {(
-                [
-                  { id: "all", label: `All (${stats.totalCards})` },
-                  { id: "active", label: `Active (${stats.activeCards})` },
-                  { id: "paused", label: `Paused (${stats.pausedCards})` },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setStatusFilter(tab.id)}
-                  className={`flex-1 sm:flex-none px-3 py-1.5 sm:py-1 rounded-md text-xs whitespace-nowrap transition-all ${
-                    statusFilter === tab.id
-                      ? "bg-white text-slate-900 font-semibold shadow-xs"
-                      : "text-slate-600 hover:text-slate-900 font-medium"
-                  }`}
+              {/* Right Matte Charcoal Spotlight Card */}
+              <div className="md:col-span-7 flex flex-col items-center gap-3">
+                <div
+                  data-spotlight-panel
+                  className="w-full rounded-[28px] bg-gradient-to-br from-[#2B2C2F] via-[#212224] to-[#17181A] text-white p-6 shadow-[0_24px_48px_-20px_rgba(21,22,23,0.45)] flex flex-col justify-between min-h-[258px] relative overflow-hidden"
                 >
-                  {tab.label}
-                </button>
-              ))}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="w-12 h-12 rounded-2xl bg-white text-[#151617] flex items-center justify-center shadow-sm shrink-0">
+                      <Nfc className="w-5 h-5" aria-hidden="true" />
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[11px] font-medium text-white/65">
+                        {spotlightCard ? "Standee Scans" : "Total Scans"}
+                      </p>
+                      <p className="font-heading text-3xl font-bold tracking-tight leading-tight">
+                        {spotlightCard
+                          ? spotlightCard.scan_count.toLocaleString()
+                          : stats.totalScans.toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+
+                  {spotlightCard ? (
+                    <div className="space-y-1.5 my-4">
+                      <div className="flex items-center gap-2 text-[11px] text-white/75 font-mono">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-sans font-semibold ${
+                            spotlightCard.is_active
+                              ? "bg-[#F5E0C0] text-[#151617]"
+                              : "bg-white/15 text-white/80"
+                          }`}
+                        >
+                          {spotlightCard.is_active ? "Active" : "Paused"}
+                        </span>
+                        <span className="truncate">/{spotlightCard.slug}</span>
+                      </div>
+                      <h2 className="font-heading text-xl font-bold tracking-tight truncate">
+                        {spotlightCard.business_name}
+                      </h2>
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 my-4">
+                      <p className="text-[11px] font-medium text-[#D9C096]">
+                        Ready to Deploy
+                      </p>
+                      <h2 className="font-heading text-xl font-bold tracking-tight">
+                        Create your first standee link
+                      </h2>
+                    </div>
+                  )}
+
+                  <div className="flex items-end justify-between gap-3 pt-1">
+                    {/* Warm Champagne Overlapping Progress Rings */}
+                    <div className="space-y-1.5">
+                      <span className="text-[11px] text-white/60 block">
+                        Routing Signal
+                      </span>
+                      <div className="flex items-center" aria-hidden="true">
+                        <span className="w-8 h-8 rounded-full bg-[#D9C096]" />
+                        <span className="w-7 h-7 -ml-2.5 rounded-full bg-[#AE9978]" />
+                        <span className="w-6 h-6 -ml-2 rounded-full bg-[#7E705A]" />
+                        <span className="w-5 h-5 -ml-1.5 rounded-full bg-[#544B3E]" />
+                      </div>
+                    </div>
+
+                    {spotlightCard ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewCard(spotlightCard)}
+                          className="tr-btn-press inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/12 hover:bg-white/20 text-white text-xs font-semibold cursor-pointer"
+                        >
+                          <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>QR</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingCard(spotlightCard)}
+                          className="tr-btn-press inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#F5E0C0] hover:bg-[#ECD0A6] text-[#151617] text-xs font-semibold cursor-pointer"
+                        >
+                          <span>Edit</span>
+                          <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    ) : (
+                      <Link
+                        href="/cards/new"
+                        className="tr-btn-press inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#F5E0C0] hover:bg-[#ECD0A6] text-[#151617] text-xs font-semibold"
+                      >
+                        <span>New Card</span>
+                        <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      </Link>
+                    )}
+                  </div>
+                </div>
+
+                {/* Spotlight Cycle Pill */}
+                {cards.length > 1 && (
+                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-[#E6E8E7] shadow-xs">
+                    <button
+                      type="button"
+                      onClick={() => cycleSpotlight(-1)}
+                      aria-label="Previous standee spotlight"
+                      className="p-1 text-[#6A6D6B] hover:text-[#151617] cursor-pointer"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                    <span className="text-[11px] font-semibold text-[#151617] font-mono">
+                      {safeSpotlightIdx + 1} / {cards.length}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => cycleSpotlight(1)}
+                      aria-label="Next standee spotlight"
+                      className="p-1 text-[#6A6D6B] hover:text-[#151617] cursor-pointer"
+                    >
+                      <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
 
-            <div className="relative w-full sm:max-w-xs">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            {/* 3 Lower Workflow Summary Tiles */}
+            <div
+              data-reveal-hero
+              className="grid grid-cols-1 sm:grid-cols-3 gap-3.5"
+            >
+              {/* Tile 1: Active vs Paused */}
+              <div className="tr-card-lift bg-white rounded-[24px] p-4 border border-[#E6E8E7] flex flex-col justify-between gap-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="w-9 h-9 rounded-full bg-[#F4F5F4] text-[#151617] flex items-center justify-center">
+                    <Nfc className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <span className="text-[11px] font-medium text-[#6A6D6B]">
+                    Routing Fleet
+                  </span>
+                </div>
+                <div>
+                  <p className="font-heading text-sm font-bold text-[#151617]">
+                    Instant Toggle
+                  </p>
+                  <p className="text-xs text-[#6A6D6B] mt-0.5">
+                    Pause or update without reprinting
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 pt-1">
+                  <span className="px-2.5 py-1 rounded-full bg-[#F5E0C0] text-[#151617] text-[11px] font-bold">
+                    {stats.activeCards} Active
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-[#D6E2FA] text-[#151617] text-[11px] font-bold">
+                    {stats.pausedCards} Paused
+                  </span>
+                </div>
+              </div>
+
+              {/* Tile 2: Top Performing Standee */}
+              <div className="tr-card-lift bg-white rounded-[24px] p-4 border border-[#E6E8E7] flex flex-col justify-between gap-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="w-9 h-9 rounded-full bg-[#F5E0C0] text-[#151617] flex items-center justify-center">
+                    <Trophy className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <span className="text-[11px] font-medium text-[#6A6D6B]">
+                    Top Standee
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <p className="font-heading text-sm font-bold text-[#151617] truncate">
+                    {stats.topCard ? stats.topCard.business_name : "No standees yet"}
+                  </p>
+                  <p className="font-mono text-xs text-[#6A6D6B] mt-0.5">
+                    {stats.topCard
+                      ? `${stats.topCard.scan_count.toLocaleString()} scans`
+                      : "0 scans"}
+                  </p>
+                </div>
+                {stats.topCard ? (
+                  <button
+                    type="button"
+                    onClick={() => setPreviewCard(stats.topCard)}
+                    className="w-full py-1.5 px-3 rounded-full bg-[#F4F5F4] hover:bg-[#EAECEB] text-[#151617] text-[11px] font-semibold transition-colors cursor-pointer"
+                  >
+                    Open QR Card
+                  </button>
+                ) : (
+                  <Link
+                    href="/cards/new"
+                    className="w-full text-center py-1.5 px-3 rounded-full bg-[#F4F5F4] hover:bg-[#EAECEB] text-[#151617] text-[11px] font-semibold transition-colors"
+                  >
+                    Create First
+                  </Link>
+                )}
+              </div>
+
+              {/* Tile 3: Lifetime Engagement & Billing */}
+              <div className="tr-card-lift bg-white rounded-[24px] p-4 border border-[#E6E8E7] flex flex-col justify-between gap-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="w-9 h-9 rounded-full bg-[#D6E2FA] text-[#151617] flex items-center justify-center">
+                    <Flame className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <span className="text-[11px] font-medium text-[#6A6D6B]">
+                    Redirects
+                  </span>
+                </div>
+                <div>
+                  <p className="font-heading text-xl font-bold text-[#151617] leading-tight">
+                    {stats.totalScans.toLocaleString()}
+                  </p>
+                  <p className="text-xs text-[#6A6D6B]">
+                    Lifetime NFC &amp; QR taps
+                  </p>
+                </div>
+                <Link
+                  href="/bills"
+                  className="w-full text-center py-1.5 px-3 rounded-full bg-[#F4F5F4] hover:bg-[#EAECEB] text-[#151617] text-[11px] font-semibold transition-colors"
+                >
+                  Open All Invoices
+                </Link>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Elevated Stone Sheet — Services & Pending Billing (order-3 on mobile, order-2 on desktop) */}
+          <aside
+            data-reveal-hero
+            aria-label="Service categories and pending billing"
+            className="xl:col-span-5 order-3 xl:order-2 bg-[#EAECEB] rounded-[30px] p-5 sm:p-6 space-y-4"
+          >
+            <div className="w-10 h-1 rounded-full bg-[#B9BCBA] mx-auto" />
+
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="font-heading text-xl font-bold text-[#151617] tracking-tight">
+                  Services &amp; Pending Billing
+                </h2>
+                <p className="text-xs text-[#6A6D6B]">
+                  {latestMonth
+                    ? `${latestMonth.monthLabel} studio ledger`
+                    : "Agency categories & balance summary"}
+                </p>
+              </div>
+              <Link
+                href="/tracker"
+                className="tr-btn-press inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white text-[#151617] text-xs font-semibold shadow-xs shrink-0"
+              >
+                <span>Tracker</span>
+                <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+
+            {/* Twin Sand & Powder Blue Financial Tiles */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <Link
+                href="/tracker/sales"
+                className="tr-card-lift p-3.5 rounded-2xl bg-[#F5E0C0] space-y-1 block"
+              >
+                <p className="text-[11px] font-semibold text-[#151617]/75">
+                  Latest Collected
+                </p>
+                <p className="font-mono text-base sm:text-lg font-bold text-[#151617]">
+                  {formatInr(latestMonth?.collectedAmount ?? 0)}
+                </p>
+              </Link>
+              <Link
+                href="/tracker"
+                className="tr-card-lift p-3.5 rounded-2xl bg-[#D6E2FA] space-y-1 block"
+              >
+                <p className="text-[11px] font-semibold text-[#151617]/75">
+                  Pending Balance
+                </p>
+                <p className="font-mono text-base sm:text-lg font-bold text-[#151617]">
+                  {formatInr(totalPendingBalance)}
+                </p>
+              </Link>
+            </div>
+
+            {/* Category Cards inside Stone Sheet */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {SERVICE_CATEGORIES.map((cat) => {
+                const row = servicePending[cat.key];
+                return (
+                  <Link
+                    key={cat.key}
+                    href={`/tracker?category=${cat.key}`}
+                    className="tr-card-lift bg-white rounded-[22px] p-4 border border-white/80 flex flex-col justify-between gap-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[#151617] truncate">
+                        {cat.label}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full font-mono text-[10px] font-bold shrink-0 ${
+                          cat.tone === "sand"
+                            ? "bg-[#F5E0C0] text-[#151617]"
+                            : "bg-[#D6E2FA] text-[#151617]"
+                        }`}
+                      >
+                        {row.activeCount} active
+                      </span>
+                    </div>
+                    <div>
+                      <p className="font-mono text-base font-bold text-[#151617]">
+                        {formatInr(row.pendingBalance)}
+                      </p>
+                      <p className="text-[11px] text-[#6A6D6B] mt-0.5">
+                        Next:{" "}
+                        {row.nextDeliveryDate
+                          ? formatInvoiceDate(row.nextDeliveryDate)
+                          : "None scheduled"}
+                      </p>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </aside>
+
+          {/* Full Standee Fleet Directory (order-2 on mobile so users manage standees immediately) */}
+          <section
+            data-reveal-section
+            className="xl:col-span-12 order-2 xl:order-3 bg-white rounded-[28px] border border-[#E6E8E7] overflow-hidden shadow-[0_14px_40px_-24px_rgba(21,22,23,0.12)]"
+          >
+          {/* Directory Toolbar */}
+          <div className="px-5 sm:px-6 py-4 border-b border-[#E6E8E7] bg-[#F4F5F4]/60 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+            <div className="flex flex-wrap items-center justify-between sm:justify-start gap-3">
+              <h2 className="font-heading text-lg font-bold text-[#151617]">
+                Saved Standees
+              </h2>
+              <div className="flex items-center gap-1 p-1 bg-[#EAECEB] rounded-full w-full sm:w-fit">
+                {(
+                  [
+                    { id: "all", label: `All (${stats.totalCards})` },
+                    { id: "active", label: `Active (${stats.activeCards})` },
+                    { id: "paused", label: `Paused (${stats.pausedCards})` },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setStatusFilter(tab.id)}
+                    className={`flex-1 sm:flex-none px-3.5 py-1.5 rounded-full text-xs whitespace-nowrap transition-all cursor-pointer ${
+                      statusFilter === tab.id
+                        ? "bg-[#212224] text-white font-semibold shadow-xs"
+                        : "text-[#6A6D6B] hover:text-[#151617] font-medium"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="relative w-full lg:max-w-xs">
+              <Search
+                className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6A6D6B]"
+                aria-hidden="true"
+              />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Filter by business, slug, or phone..."
-                className="w-full pl-8 pr-3 py-1.5 bg-slate-50 rounded-lg text-xs text-slate-900 placeholder:text-slate-400 border border-slate-200 focus:bg-white focus:border-[#2563EB] focus:outline-none transition-all"
+                placeholder="Filter business, slug, or phone..."
+                className="w-full pl-9 pr-3.5 py-2 bg-white rounded-full text-xs sm:text-sm text-[#151617] placeholder:text-[#6A6D6B] border border-[#E6E8E7] focus:border-[#151617] focus:outline-none transition-colors"
               />
             </div>
           </div>
 
           {filteredCards.length === 0 ? (
             <div className="py-16 px-6 text-center space-y-3">
-              <div className="mx-auto w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-500">
-                <Nfc className="w-6 h-6" />
+              <div className="mx-auto w-12 h-12 rounded-2xl bg-[#F5E0C0] flex items-center justify-center text-[#151617]">
+                <Nfc className="w-6 h-6" aria-hidden="true" />
               </div>
               <div className="space-y-1">
-                <h2 className="font-heading text-base font-bold text-slate-900">
+                <h3 className="font-heading text-base font-bold text-[#151617]">
                   {cards.length === 0
-                    ? "No TapReview cards created yet"
-                    : "No matching cards found"}
-                </h2>
-                <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                    ? "No TapReview standees created yet"
+                    : "No matching standees found"}
+                </h3>
+                <p className="text-sm text-[#6A6D6B] max-w-sm mx-auto">
                   {cards.length === 0
                     ? "Create your first NFC & Dynamic QR card to generate a custom link and print-ready PNG."
                     : "Try clearing your search query or switching the status filter."}
                 </p>
               </div>
-              {cards.length === 0 && (
+              {cards.length === 0 ? (
                 <Link
                   href="/cards/new"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
+                  className="tr-btn-press inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#212224] hover:bg-[#151617] text-white text-xs font-semibold"
                 >
-                  <PlusCircle className="w-4 h-4" />
-                  <span>Create First Card</span>
+                  <PlusCircle className="w-4 h-4" aria-hidden="true" />
+                  <span>Create First Standee</span>
                 </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch("");
+                    setStatusFilter("all");
+                  }}
+                  className="tr-btn-press inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#F4F5F4] hover:bg-[#EAECEB] border border-[#E6E8E7] text-[#151617] text-xs font-semibold cursor-pointer"
+                >
+                  Clear Filters
+                </button>
               )}
             </div>
           ) : (
             <>
-              {/* Mobile Card View */}
-              <div className="md:hidden divide-y divide-slate-100">
+              {/* Mobile / Tablet Card View */}
+              <div className="lg:hidden divide-y divide-[#E6E8E7]">
                 {filteredCards.map((card) => {
                   const cleanDest = card.destination_url.replace(/^https?:\/\//, "");
                   const initials = card.business_name.slice(0, 2).toUpperCase();
                   return (
                     <div
                       key={card.id}
-                      className={`p-4 space-y-3 ${!card.is_active ? "opacity-75" : ""}`}
+                      className={`p-4 sm:p-5 space-y-3.5 ${!card.is_active ? "opacity-75" : ""}`}
                     >
                       <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0 overflow-hidden font-bold text-slate-700 text-xs">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 rounded-2xl bg-[#F4F5F4] border border-[#E6E8E7] flex items-center justify-center shrink-0 overflow-hidden font-bold text-[#151617] text-xs">
                             {card.logo_url ? (
                               /* eslint-disable-next-line @next/next/no-img-element */
                               <img
@@ -413,18 +723,18 @@ export function DashboardClient({
                             )}
                           </div>
                           <div className="min-w-0">
-                            <p className="text-sm font-semibold text-slate-900 truncate">
+                            <p className="text-sm font-bold text-[#151617] truncate">
                               {card.business_name}
                             </p>
-                            <p className="text-[11px] text-slate-500 truncate">
+                            <p className="text-xs text-[#6A6D6B] truncate">
                               {card.client_phone || "No phone saved"}
                             </p>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 font-mono text-[11px] font-semibold">
-                            {card.scan_count} scans
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#F5E0C0] text-[#151617] font-mono text-xs font-bold">
+                            {card.scan_count}
                           </span>
                           <button
                             type="button"
@@ -432,13 +742,13 @@ export function DashboardClient({
                             aria-checked={card.is_active}
                             aria-label={`Toggle ${card.business_name} active status`}
                             onClick={() => void handleToggleActive(card)}
-                            className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
-                              card.is_active ? "bg-[#10B981]" : "bg-slate-300"
+                            className={`relative inline-flex h-6 w-10 items-center rounded-full transition-colors cursor-pointer ${
+                              card.is_active ? "bg-[#212224]" : "bg-[#C7CAC8]"
                             }`}
                           >
                             <span
-                              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                                card.is_active ? "translate-x-4.5" : "translate-x-1"
+                              className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                                card.is_active ? "translate-x-5" : "translate-x-1"
                               }`}
                             />
                           </button>
@@ -446,51 +756,76 @@ export function DashboardClient({
                       </div>
 
                       <div className="space-y-1.5 text-xs">
-                        <div className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-md">
-                          <span className="font-mono text-[11px] font-semibold text-slate-800 truncate">
+                        <div className="flex items-center justify-between gap-2 bg-[#F4F5F4] border border-[#E6E8E7] px-3 py-2 rounded-2xl">
+                          <span className="font-mono text-xs font-medium text-[#151617] truncate">
                             {displayHost}/{card.slug}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => void handleCopyLink(card)}
-                            className="text-[#2563EB] font-semibold text-[11px] shrink-0"
-                          >
-                            {copiedId === card.id ? "Copied" : "Copy"}
-                          </button>
+                          <div className="flex items-center gap-2.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyLink(card)}
+                              className="text-[#151617] font-bold text-xs cursor-pointer"
+                            >
+                              {copiedId === card.id ? "Copied" : "Copy"}
+                            </button>
+                            <a
+                              href={`/${card.slug}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={`Open ${card.business_name} standee link`}
+                              className="text-[#6A6D6B] hover:text-[#151617]"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                            </a>
+                          </div>
                         </div>
                         <a
                           href={card.destination_url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-[11px] text-slate-500 hover:text-[#2563EB] inline-flex items-center gap-1 max-w-full truncate"
+                          className="text-xs text-[#6A6D6B] hover:text-[#151617] inline-flex items-center gap-1 max-w-full truncate"
                         >
                           <span className="truncate">{cleanDest}</span>
-                          <ExternalLink className="w-3 h-3 shrink-0" />
+                          <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
                         </a>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-2 pt-1">
+                      <div className="grid grid-cols-2 gap-2 pt-1">
                         <button
                           type="button"
                           onClick={() => setPreviewCard(card)}
-                          className="py-2 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold"
+                          className="py-2.5 px-3 rounded-full bg-[#F4F5F4] hover:bg-[#EAECEB] text-[#151617] text-xs font-semibold cursor-pointer"
                         >
                           QR Preview
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingCard(card)}
-                          className="py-2 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold"
+                          className="py-2.5 px-3 rounded-full bg-[#D6E2FA]/75 hover:bg-[#D6E2FA] text-[#151617] text-xs font-semibold cursor-pointer"
                         >
-                          Edit
+                          Edit Card
                         </button>
                         <button
                           type="button"
                           disabled={downloadingId === card.id}
                           onClick={() => void handleDownloadQr(card)}
-                          className="py-2 px-2 rounded-lg bg-[#0F172A] text-white text-xs font-semibold"
+                          className="py-2.5 px-3 rounded-full bg-[#212224] hover:bg-[#151617] text-white text-xs font-semibold cursor-pointer"
                         >
-                          {downloadingId === card.id ? "Saving..." : "PNG"}
+                          {downloadingId === card.id ? "Saving..." : "Download PNG"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingId === card.id}
+                          onClick={() => void handleDelete(card)}
+                          aria-label={`Delete ${card.business_name}`}
+                          className="py-2.5 px-3 rounded-full bg-white hover:bg-rose-50 border border-[#E6E8E7] text-[#DC2626] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          {deletingId === card.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          )}
+                          <span>Delete</span>
                         </button>
                       </div>
                     </div>
@@ -498,317 +833,239 @@ export function DashboardClient({
                 })}
               </div>
 
-              <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-mono text-[11px] uppercase tracking-wider select-none">
-                    <th className="py-2.5 px-4 font-semibold">
-                      Business &amp; Logo
-                    </th>
-                    <th className="py-2.5 px-4 font-semibold">
-                      Smart NFC / QR Link
-                    </th>
-                    <th className="py-2.5 px-4 font-semibold">
-                      Destination URL
-                    </th>
-                    <th className="py-2.5 px-4 text-center font-semibold">
-                      QR Preview
-                    </th>
-                    <th className="py-2.5 px-4 text-center font-semibold">
-                      Total Scans
-                    </th>
-                    <th className="py-2.5 px-4 text-center font-semibold">
-                      Status
-                    </th>
-                    <th className="py-2.5 px-4 text-right font-semibold">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
-                  {filteredCards.map((card) => {
-                    const cardUrl = `${origin}/${card.slug}`;
-                    const cleanDest = card.destination_url.replace(
-                      /^https?:\/\//,
-                      ""
-                    );
-                    const initials = card.business_name
-                      .slice(0, 2)
-                      .toUpperCase();
+              {/* Desktop Structured 5-Column Table */}
+              <div className="hidden lg:block overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-[#F4F5F4] border-b border-[#E6E8E7] text-[#6A6D6B] text-xs font-semibold select-none">
+                      <th className="py-3.5 px-6">Business</th>
+                      <th className="py-3.5 px-5">Standee Link &amp; Destination</th>
+                      <th className="py-3.5 px-5">QR &amp; Engagement</th>
+                      <th className="py-3.5 px-5">Routing Status</th>
+                      <th className="py-3.5 px-6 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E6E8E7] text-sm">
+                    {filteredCards.map((card) => {
+                      const cardUrl = `${origin}/${card.slug}`;
+                      const cleanDest = card.destination_url.replace(
+                        /^https?:\/\//,
+                        ""
+                      );
+                      const initials = card.business_name
+                        .slice(0, 2)
+                        .toUpperCase();
 
-                    return (
-                      <tr
-                        key={card.id}
-                        className={`hover:bg-slate-50/70 transition-colors ${
-                          !card.is_active ? "opacity-75" : ""
-                        }`}
-                      >
-                        {/* Business & Logo */}
-                        <td className="py-3 px-4 min-w-[220px]">
-                          <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0 overflow-hidden font-bold text-slate-700 text-xs">
-                              {card.logo_url ? (
-                                /* eslint-disable-next-line @next/next/no-img-element */
-                                <img
-                                  src={card.logo_url}
-                                  alt={card.business_name}
-                                  className="w-full h-full object-contain p-0.5 bg-white"
-                                />
-                              ) : (
-                                initials
-                              )}
-                            </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <p className="text-[13px] font-semibold text-slate-900 truncate max-w-[180px]">
-                                  {card.business_name}
-                                </p>
-                                {!card.is_active && (
-                                  <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 font-mono text-[9px] uppercase font-semibold">
-                                    Paused
-                                  </span>
+                      return (
+                        <tr
+                          key={card.id}
+                          className={`hover:bg-[#F4F5F4]/60 transition-colors ${
+                            !card.is_active ? "opacity-75" : ""
+                          }`}
+                        >
+                          <td className="py-4 px-6 min-w-[230px]">
+                            <div className="flex items-center gap-3.5">
+                              <div className="w-11 h-11 rounded-2xl bg-[#F4F5F4] border border-[#E6E8E7] flex items-center justify-center shrink-0 overflow-hidden font-bold text-[#151617] text-xs">
+                                {card.logo_url ? (
+                                  /* eslint-disable-next-line @next/next/no-img-element */
+                                  <img
+                                    src={card.logo_url}
+                                    alt={card.business_name}
+                                    className="w-full h-full object-contain p-1 bg-white"
+                                  />
+                                ) : (
+                                  initials
                                 )}
                               </div>
-                              <p className="text-[11px] text-slate-500 truncate max-w-[200px]">
-                                {card.client_phone || "No phone saved"}
-                              </p>
+                              <div className="min-w-0 space-y-0.5">
+                                <p className="text-sm font-bold text-[#151617] truncate max-w-[200px]">
+                                  {card.business_name}
+                                </p>
+                                <p className="text-xs text-[#6A6D6B] truncate max-w-[200px]">
+                                  {card.client_phone || "No phone saved"}
+                                </p>
+                              </div>
                             </div>
-                          </div>
-                        </td>
+                          </td>
 
-                        {/* Smart NFC / QR Link */}
-                        <td className="py-3 px-4">
-                          <div className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-md max-w-[240px]">
-                            <Nfc className="w-3.5 h-3.5 text-[#2563EB] shrink-0" />
-                            <span className="font-mono text-[11px] font-semibold text-slate-800 truncate">
-                              {displayHost}/{card.slug}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => void handleCopyLink(card)}
-                              title="Copy NFC Link"
-                              className="ml-1 p-0.5 rounded text-slate-400 hover:text-slate-900 transition-colors shrink-0"
-                            >
-                              {copiedId === card.id ? (
-                                <Check className="w-3.5 h-3.5 text-[#10B981]" />
-                              ) : (
-                                <Copy className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-                          </div>
-                        </td>
+                          <td className="py-4 px-5 max-w-[340px]">
+                            <div className="space-y-1.5">
+                              <div className="inline-flex items-center gap-2 bg-[#F4F5F4] border border-[#E6E8E7] px-3 py-1 rounded-full max-w-full">
+                                <span className="font-mono text-xs font-semibold text-[#151617] truncate">
+                                  /{card.slug}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleCopyLink(card)}
+                                  title="Copy NFC Link"
+                                  aria-label={`Copy link for ${card.business_name}`}
+                                  className="p-0.5 rounded text-[#6A6D6B] hover:text-[#151617] transition-colors shrink-0 cursor-pointer"
+                                >
+                                  {copiedId === card.id ? (
+                                    <Check className="w-3.5 h-3.5 text-[#0F766E]" aria-hidden="true" />
+                                  ) : (
+                                    <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                                  )}
+                                </button>
+                                <a
+                                  href={`/${card.slug}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title="Open Standee URL"
+                                  aria-label={`Open ${card.business_name} standee link`}
+                                  className="p-0.5 rounded text-[#6A6D6B] hover:text-[#151617] transition-colors shrink-0"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                                </a>
+                              </div>
+                              <div>
+                                <a
+                                  href={card.destination_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-[#6A6D6B] hover:text-[#151617] text-xs max-w-full group"
+                                >
+                                  <span className="truncate max-w-[280px] group-hover:underline">
+                                    {cleanDest}
+                                  </span>
+                                </a>
+                              </div>
+                            </div>
+                          </td>
 
-                        {/* Destination URL */}
-                        <td className="py-3 px-4 max-w-[220px]">
-                          <a
-                            href={card.destination_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-slate-600 hover:text-[#2563EB] font-mono text-[11px] max-w-full group"
-                          >
-                            <span className="truncate group-hover:underline">
-                              {cleanDest}
-                            </span>
-                            <ExternalLink className="w-3 h-3 shrink-0" />
-                          </a>
-                        </td>
+                          <td className="py-4 px-5">
+                            <div className="flex items-center gap-3">
+                              <button
+                                type="button"
+                                onClick={() => setPreviewCard(card)}
+                                title="Click to preview QR code"
+                                aria-label={`Preview QR for ${card.business_name}`}
+                                className="inline-flex items-center justify-center p-1.5 rounded-2xl border border-[#E6E8E7] bg-white hover:border-[#151617] transition-colors cursor-pointer shrink-0"
+                              >
+                                <QrCodePreview
+                                  url={cardUrl}
+                                  color={card.qr_color || "#151617"}
+                                  size={44}
+                                  showLogo={false}
+                                />
+                              </button>
+                              <div>
+                                <p className="font-mono text-sm font-bold text-[#151617]">
+                                  {card.scan_count.toLocaleString()}
+                                </p>
+                                <p className="text-xs text-[#6A6D6B]">
+                                  total scans
+                                </p>
+                              </div>
+                            </div>
+                          </td>
 
-                        {/* Miniature QR Preview */}
-                        <td className="py-3 px-4 text-center">
-                          <button
-                            type="button"
-                            onClick={() => setPreviewCard(card)}
-                            title="Click to preview QR code"
-                            className="inline-flex items-center justify-center p-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#2563EB] hover:shadow-xs transition-all cursor-pointer"
-                          >
-                            <QrCodePreview
-                              url={cardUrl}
-                              color={card.qr_color || "#0F172A"}
-                              size={40}
-                              showLogo={false}
-                            />
-                          </button>
-                        </td>
+                          <td className="py-4 px-5">
+                            <div className="inline-flex items-center gap-2.5">
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={card.is_active}
+                                aria-label={`Toggle ${card.business_name} active status`}
+                                onClick={() => void handleToggleActive(card)}
+                                className={`relative inline-flex h-6 w-10 items-center rounded-full transition-colors cursor-pointer shrink-0 ${
+                                  card.is_active ? "bg-[#212224]" : "bg-[#C7CAC8]"
+                                }`}
+                              >
+                                <span
+                                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                                    card.is_active
+                                      ? "translate-x-5"
+                                      : "translate-x-1"
+                                  }`}
+                                />
+                              </button>
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                                  card.is_active
+                                    ? "bg-[#F5E0C0] text-[#151617]"
+                                    : "bg-[#EAECEB] text-[#6A6D6B]"
+                                }`}
+                              >
+                                {card.is_active ? "Active" : "Paused"}
+                              </span>
+                            </div>
+                          </td>
 
-                        {/* Total Scans */}
-                        <td className="py-3 px-4 text-center">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-emerald-200 bg-emerald-50 text-emerald-700 font-mono text-[11px] font-semibold">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
-                            {card.scan_count}
-                          </span>
-                        </td>
-
-                        {/* Active / Paused Switch */}
-                        <td className="py-3 px-4 text-center">
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={card.is_active}
-                            aria-label={`Toggle ${card.business_name} active status`}
-                            onClick={() => void handleToggleActive(card)}
-                            className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
-                              card.is_active ? "bg-[#10B981]" : "bg-slate-300"
-                            }`}
-                          >
-                            <span
-                              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                                card.is_active
-                                  ? "translate-x-4.5"
-                                  : "translate-x-1"
-                              }`}
-                            />
-                          </button>
-                        </td>
-
-                        {/* Actions */}
-                        <td className="py-3 px-4 text-right">
-                          <div className="inline-flex items-center justify-end gap-1">
-                            <button
-                              type="button"
-                              onClick={() => setEditingCard(card)}
-                              className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
-                            >
-                              <Pencil className="w-3 h-3" />
-                              <span>Edit</span>
-                            </button>
-                            <button
-                              type="button"
-                              disabled={downloadingId === card.id}
-                              onClick={() => void handleDownloadQr(card)}
-                              title="Download Print-Ready QR PNG"
-                              className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-                            >
-                              {downloadingId === card.id ? (
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                              ) : (
-                                <Download className="w-4 h-4" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={deletingId === card.id}
-                              onClick={() => void handleDelete(card)}
-                              title="Delete Card"
-                              className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
-                            >
-                              {deletingId === card.id ? (
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                              ) : (
-                                <Trash2 className="w-4 h-4" />
-                              )}
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                          <td className="py-4 px-6 text-right">
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setEditingCard(card)}
+                                className="tr-btn-press px-3 py-1.5 rounded-full bg-[#F4F5F4] hover:bg-[#EAECEB] text-[#151617] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                                <span>Edit</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={downloadingId === card.id}
+                                onClick={() => void handleDownloadQr(card)}
+                                title="Download Print-Ready QR PNG"
+                                className="tr-btn-press px-3 py-1.5 rounded-full bg-[#212224] hover:bg-[#151617] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                {downloadingId === card.id ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                                ) : (
+                                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                                )}
+                                <span>PNG</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={deletingId === card.id}
+                                onClick={() => void handleDelete(card)}
+                                title="Delete Card"
+                                aria-label={`Delete ${card.business_name}`}
+                                className="p-2 rounded-full text-[#6A6D6B] hover:text-[#DC2626] hover:bg-rose-50 transition-colors cursor-pointer"
+                              >
+                                {deletingId === card.id ? (
+                                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                                ) : (
+                                  <Trash2 className="w-4 h-4" aria-hidden="true" />
+                                )}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             </>
           )}
-        </div>
-
-        {/* Service-Category & Billing Overview */}
-        <section className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-heading text-base font-bold text-slate-900">
-                Service Categories &amp; Pending Billing Summary
-              </h2>
-              <p className="text-xs text-slate-500">
-                Active work &amp; pending balances across Video Editing, Websites
-                &amp; Menus, and QR/NFC Cards
-                {latestMonth
-                  ? ` • ${latestMonth.monthLabel}: ${formatInr(
-                      latestMonth.totalBilled
-                    )} billed (${formatInr(latestMonth.collectedAmount)} collected)`
-                  : ""}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Link
-                href="/tracker"
-                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition-colors"
-              >
-                Job Tracker
-              </Link>
-              <Link
-                href="/tracker/sales"
-                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition-colors"
-              >
-                Monthly Sales
-              </Link>
-              <Link
-                href="/bills/new"
-                className="px-3 py-1.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
-              >
-                + New Invoice
-              </Link>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {(
-              [
-                { key: "video_editing", label: "Video Editing" },
-                { key: "web_menu", label: "Websites & Menus" },
-                { key: "qr_nfc", label: "QR & NFC Cards" },
-                { key: "mixed", label: "Mixed Services" },
-              ] as const
-            ).map((cat) => {
-              const row = servicePending[cat.key];
-              return (
-                <div
-                  key={cat.key}
-                  className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 flex flex-col justify-between gap-1.5"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-800">
-                      {cat.label}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 font-mono text-[10px] font-semibold text-slate-700">
-                      {row.activeCount} active
-                    </span>
-                  </div>
-                  <p className="font-mono text-xs text-slate-500">
-                    Pending due:{" "}
-                    <strong className="text-slate-900">
-                      {formatInr(row.pendingBalance)}
-                    </strong>
-                  </p>
-                  <p className="font-mono text-[11px] text-slate-400">
-                    Next delivery:{" "}
-                    <span className="text-slate-700 font-medium">
-                      {row.nextDeliveryDate
-                        ? formatInvoiceDate(row.nextDeliveryDate)
-                        : "None scheduled"}
-                    </span>
-                  </p>
-                </div>
-              );
-            })}
-          </div>
         </section>
+        </div>
       </div>
 
+      {/* QR Preview Modal */}
       {previewCard && (
         <div
           role="dialog"
           aria-modal="true"
+          aria-labelledby="qr-preview-modal-title"
           data-lenis-prevent
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#151617]/45 backdrop-blur-xs"
           onClick={(e) => {
             if (e.target === e.currentTarget) setPreviewCard(null);
           }}
         >
-          <div className="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+          <div className="w-full max-w-sm bg-[#F4F5F4] rounded-[30px] border border-white shadow-[0_24px_60px_-20px_rgba(21,22,23,0.32)] overflow-hidden">
+            <div className="px-5 py-4 bg-white border-b border-[#E6E8E7] flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <h2 className="font-heading text-base font-bold text-slate-900 truncate">
+                <h2
+                  id="qr-preview-modal-title"
+                  className="font-heading text-base font-bold text-[#151617] truncate"
+                >
                   {previewCard.business_name}
                 </h2>
-                <p className="font-mono text-[11px] text-slate-500 truncate">
+                <p className="font-mono text-xs text-[#6A6D6B] truncate">
                   {displayHost}/{previewCard.slug}
                 </p>
               </div>
@@ -816,36 +1073,36 @@ export function DashboardClient({
                 type="button"
                 onClick={() => setPreviewCard(null)}
                 aria-label="Close QR preview"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                className="w-9 h-9 rounded-full bg-[#F4F5F4] hover:bg-[#EAECEB] text-[#151617] flex items-center justify-center transition-colors cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
             <div className="p-6 flex flex-col items-center text-center gap-4">
-              <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-xs">
+              <div className="p-4 rounded-[24px] bg-white border border-[#E6E8E7] shadow-xs">
                 <QrCodePreview
                   url={`${origin}/${previewCard.slug}`}
-                  color={previewCard.qr_color || "#0F172A"}
+                  color={previewCard.qr_color || "#151617"}
                   logoUrl={previewCard.logo_url}
-                  size={220}
+                  size={215}
                 />
               </div>
 
               <div className="space-y-1 w-full">
-                <p className="font-heading text-sm font-bold text-slate-900 truncate">
+                <p className="font-heading text-sm font-bold text-[#151617] truncate">
                   {previewCard.qr_label || `Review ${previewCard.business_name}`}
                 </p>
                 <a
                   href={previewCard.destination_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1 font-mono text-[11px] text-[#2563EB] hover:underline max-w-full"
+                  className="inline-flex items-center justify-center gap-1 font-mono text-xs text-[#6A6D6B] hover:text-[#151617] hover:underline max-w-full"
                 >
                   <span className="truncate">
                     {previewCard.destination_url.replace(/^https?:\/\//, "")}
                   </span>
-                  <ExternalLink className="w-3 h-3 shrink-0" />
+                  <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
                 </a>
               </div>
 
@@ -853,21 +1110,21 @@ export function DashboardClient({
                 <button
                   type="button"
                   onClick={() => void handleCopyLink(previewCard)}
-                  className="flex-1 py-2.5 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                  className="tr-btn-press flex-1 py-2.5 px-3 rounded-full bg-white hover:bg-[#EAECEB] border border-[#E6E8E7] text-[#151617] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <Copy className="w-3.5 h-3.5" />
+                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Copy Link</span>
                 </button>
                 <button
                   type="button"
                   disabled={downloadingId === previewCard.id}
                   onClick={() => void handleDownloadQr(previewCard)}
-                  className="flex-1 py-2.5 px-3 rounded-lg bg-[#2563EB] hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                  className="tr-btn-press flex-1 py-2.5 px-3 rounded-full bg-[#212224] hover:bg-[#151617] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   {downloadingId === previewCard.id ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                   ) : (
-                    <Download className="w-3.5 h-3.5" />
+                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
                   )}
                   <span>Download PNG</span>
                 </button>

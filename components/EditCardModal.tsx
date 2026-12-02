@@ -39,9 +39,9 @@ export function EditCardModal({
   const [businessName, setBusinessName] = useState(card.business_name);
   const [clientPhone, setClientPhone] = useState(card.client_phone ?? "");
   const [destinationUrl, setDestinationUrl] = useState(card.destination_url);
-  const [qrColor, setQrColor] = useState(card.qr_color || "#0F172A");
+  const [qrColor, setQrColor] = useState(card.qr_color || "#151617");
   const [hexInput, setHexInput] = useState(
-    (card.qr_color || "#0F172A").toUpperCase()
+    (card.qr_color || "#151617").toUpperCase()
   );
   const [qrLabel, setQrLabel] = useState(
     card.qr_label ?? `Review ${card.business_name}`
@@ -80,7 +80,7 @@ export function EditCardModal({
       return;
     }
 
-    const finalColor = isValidHexColor(qrColor) ? qrColor : "#0F172A";
+    const finalColor = isValidHexColor(qrColor) ? qrColor : "#151617";
 
     setSaving(true);
     try {
@@ -138,7 +138,7 @@ export function EditCardModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-slate-950/65 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-[#151617]/45 backdrop-blur-xs"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -147,23 +147,21 @@ export function EditCardModal({
         role="dialog"
         aria-modal="true"
         data-lenis-prevent
-        className="relative w-full max-w-2xl bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[calc(100vh-3rem)]"
+        className="relative w-full max-w-2xl bg-white rounded-[30px] border border-white shadow-[0_24px_60px_-20px_rgba(21,22,23,0.3)] overflow-hidden flex flex-col max-h-[calc(100vh-3rem)]"
       >
-        <div className="h-1 w-full bg-[#2563EB]" />
-
         {/* Header */}
-        <div className="px-6 pt-5 pb-4 border-b border-slate-100 space-y-3">
+        <div className="px-6 pt-5 pb-4 border-b border-[#E6E8E7] space-y-3 bg-[#F4F5F4]">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h2 className="font-heading text-lg font-bold text-slate-900 tracking-tight">
-                Edit Card — {card.business_name}
+              <h2 className="font-heading text-lg font-bold text-[#151617] tracking-tight">
+                Edit Standee — {card.business_name}
               </h2>
               <div className="flex flex-wrap items-center gap-2 mt-1">
-                <span className="font-mono text-[11px] font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded border border-slate-200">
+                <span className="font-mono text-[11px] font-semibold bg-white text-[#151617] px-2.5 py-0.5 rounded-full border border-[#E6E8E7]">
                   /{card.slug}
                 </span>
-                <span className="text-slate-300">•</span>
-                <span className="font-mono text-[11px] text-slate-600">
+                <span className="text-[#B9BCBA]">·</span>
+                <span className="font-mono text-[11px] text-[#6A6D6B]">
                   {card.scan_count} total scans
                 </span>
               </div>
@@ -172,21 +170,18 @@ export function EditCardModal({
               type="button"
               onClick={onClose}
               aria-label="Close modal"
-              className="text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg p-1.5 transition-colors"
+              className="w-9 h-9 rounded-full bg-white hover:bg-[#EAECEB] text-[#151617] flex items-center justify-center transition-colors cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
 
-          <div className="bg-slate-50 border border-slate-200 p-3 rounded-lg flex items-start gap-2.5 text-xs text-slate-600">
-            <Bolt className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
+          <div className="bg-[#F5E0C0]/65 border border-[#ECD0A6] p-3 rounded-2xl flex items-start gap-2.5 text-xs text-[#151617]">
+            <Bolt className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             <p>
-              <strong className="text-slate-900 font-semibold">
-                Changes update instantly in the cloud.
-              </strong>{" "}
-              Physical NFC cards and printed QR codes keep the same{" "}
-              <code className="font-mono text-slate-800">/{card.slug}</code>{" "}
-              link.
+              <strong className="font-bold">Changes update immediately.</strong>{" "}
+              Printed acrylic standees and NFC tags keep the exact{" "}
+              <code className="font-mono">/{card.slug}</code> link.
             </p>
           </div>
         </div>
@@ -201,30 +196,33 @@ export function EditCardModal({
           <div className="space-y-1.5">
             <label
               htmlFor="edit-dest-url"
-              className="block text-xs font-semibold text-slate-800"
+              className="block text-xs font-semibold text-[#151617]"
             >
               Destination Google Review URL *
             </label>
             <div className="flex gap-2">
               <div className="relative flex-1">
-                <Globe className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <Globe
+                  className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6A6D6B]"
+                  aria-hidden="true"
+                />
                 <input
                   id="edit-dest-url"
                   type="url"
                   required
                   value={destinationUrl}
                   onChange={(e) => setDestinationUrl(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-xs text-slate-900 focus:border-[#2563EB] focus:outline-none"
+                  className="w-full pl-9 pr-3 py-2 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] font-mono text-xs text-[#151617] focus:bg-white focus:border-[#151617] focus:outline-none"
                 />
               </div>
               <a
                 href={normalizeDestinationUrl(destinationUrl) || "#"}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                className="tr-btn-press px-3.5 py-2 rounded-full bg-[#F4F5F4] hover:bg-[#EAECEB] border border-[#E6E8E7] text-[#151617] text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap"
               >
                 <span>Test</span>
-                <ExternalLink className="w-3.5 h-3.5" />
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
               </a>
             </div>
           </div>
@@ -233,19 +231,22 @@ export function EditCardModal({
             <div className="space-y-1.5">
               <label
                 htmlFor="edit-business-name"
-                className="block text-xs font-semibold text-slate-800"
+                className="block text-xs font-semibold text-[#151617]"
               >
                 Business Name *
               </label>
               <div className="relative">
-                <Store className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <Store
+                  className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6A6D6B]"
+                  aria-hidden="true"
+                />
                 <input
                   id="edit-business-name"
                   type="text"
                   required
                   value={businessName}
                   onChange={(e) => setBusinessName(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:border-[#2563EB] focus:outline-none"
+                  className="w-full pl-9 pr-3 py-2 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] text-sm text-[#151617] focus:bg-white focus:border-[#151617] focus:outline-none"
                 />
               </div>
             </div>
@@ -253,19 +254,22 @@ export function EditCardModal({
             <div className="space-y-1.5">
               <label
                 htmlFor="edit-client-phone"
-                className="block text-xs font-semibold text-slate-800"
+                className="block text-xs font-semibold text-[#151617]"
               >
                 Client Phone / Notes
               </label>
               <div className="relative">
-                <Phone className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <Phone
+                  className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6A6D6B]"
+                  aria-hidden="true"
+                />
                 <input
                   id="edit-client-phone"
                   type="text"
                   value={clientPhone}
                   onChange={(e) => setClientPhone(e.target.value)}
-                  placeholder="+1 555-0192"
-                  className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:border-[#2563EB] focus:outline-none"
+                  placeholder="+91 98765 00000"
+                  className="w-full pl-9 pr-3 py-2 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] text-sm text-[#151617] focus:bg-white focus:border-[#151617] focus:outline-none"
                 />
               </div>
             </div>
@@ -273,7 +277,7 @@ export function EditCardModal({
 
           {/* Logo Uploader */}
           <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-slate-800">
+            <label className="block text-xs font-semibold text-[#151617]">
               Business Logo (Center QR Badge)
             </label>
             <LogoUploader
@@ -287,7 +291,7 @@ export function EditCardModal({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center pt-1">
             <div className="sm:col-span-2 space-y-3">
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-slate-800">
+                <label className="block text-xs font-semibold text-[#151617]">
                   QR Dot Color
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
@@ -299,10 +303,10 @@ export function EditCardModal({
                         key={swatch.hex}
                         type="button"
                         onClick={() => handleColorSelect(swatch.hex)}
-                        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white text-xs font-semibold transition-all ${
+                        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white text-xs font-semibold transition-all cursor-pointer ${
                           selected
-                            ? "border-2 border-[#2563EB]"
-                            : "border border-slate-200 hover:border-slate-400"
+                            ? "border-2 border-[#151617] text-[#151617]"
+                            : "border border-[#E6E8E7] text-[#6A6D6B] hover:border-[#151617]/40"
                         }`}
                       >
                         <span
@@ -323,7 +327,7 @@ export function EditCardModal({
                       if (isValidHexColor(val)) setQrColor(val);
                     }}
                     aria-label="Custom QR hex color"
-                    className="w-20 px-2 py-1.5 rounded-lg border border-slate-300 bg-slate-50 font-mono text-xs font-semibold text-center"
+                    className="w-20 px-2 py-1.5 rounded-full border border-[#E6E8E7] bg-[#F4F5F4] font-mono text-xs font-semibold text-center text-[#151617]"
                   />
                 </div>
               </div>
@@ -331,7 +335,7 @@ export function EditCardModal({
               <div className="space-y-1.5">
                 <label
                   htmlFor="edit-qr-label"
-                  className="block text-xs font-semibold text-slate-800"
+                  className="block text-xs font-semibold text-[#151617]"
                 >
                   QR Bottom Label
                 </label>
@@ -340,19 +344,19 @@ export function EditCardModal({
                   type="text"
                   value={qrLabel}
                   onChange={(e) => setQrLabel(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 focus:border-[#2563EB] focus:outline-none"
+                  className="w-full px-3.5 py-2 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] text-sm text-[#151617] focus:bg-white focus:border-[#151617] focus:outline-none"
                 />
               </div>
             </div>
 
-            <div className="flex flex-col items-center justify-center p-3 rounded-xl border border-slate-200 bg-slate-50">
+            <div className="flex flex-col items-center justify-center p-3 rounded-2xl border border-[#E6E8E7] bg-[#EAECEB]">
               <QrCodePreview
                 url={cardUrl}
                 color={qrColor}
                 logoUrl={logoUrl}
                 size={112}
               />
-              <span className="mt-1.5 text-[10px] font-mono text-slate-500 truncate max-w-full">
+              <span className="mt-1.5 text-[10px] font-mono text-[#6A6D6B] truncate max-w-full">
                 {qrLabel || `Review ${businessName}`}
               </span>
             </div>
@@ -360,29 +364,27 @@ export function EditCardModal({
 
           {/* Card Status Radio */}
           <div className="space-y-1.5">
-            <span className="block text-xs font-semibold text-slate-800">
+            <span className="block text-xs font-semibold text-[#151617]">
               Card Activation Status
             </span>
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => setIsActive(true)}
-                className={`flex items-center gap-2.5 p-3 rounded-lg border text-left transition-all ${
+                className={`flex items-center gap-2.5 p-3 rounded-2xl border text-left transition-colors cursor-pointer ${
                   isActive
-                    ? "border-emerald-300 bg-emerald-50/70"
-                    : "border-slate-200 bg-slate-50 hover:bg-slate-100"
+                    ? "border-[#ECD0A6] bg-[#F5E0C0]/65"
+                    : "border-[#E6E8E7] bg-[#F4F5F4] hover:bg-[#EAECEB]"
                 }`}
               >
                 <span
                   className={`w-2.5 h-2.5 rounded-full ${
-                    isActive ? "bg-[#10B981]" : "bg-slate-300"
+                    isActive ? "bg-[#0F766E]" : "bg-[#B9BCBA]"
                   }`}
                 />
                 <div>
-                  <p className="text-xs font-semibold text-slate-900">
-                    Active (Live)
-                  </p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs font-bold text-[#151617]">Active</p>
+                  <p className="text-[11px] text-[#6A6D6B]">
                     Redirects to Google Review
                   </p>
                 </div>
@@ -391,20 +393,20 @@ export function EditCardModal({
               <button
                 type="button"
                 onClick={() => setIsActive(false)}
-                className={`flex items-center gap-2.5 p-3 rounded-lg border text-left transition-all ${
+                className={`flex items-center gap-2.5 p-3 rounded-2xl border text-left transition-colors cursor-pointer ${
                   !isActive
-                    ? "border-amber-300 bg-amber-50/70"
-                    : "border-slate-200 bg-slate-50 hover:bg-slate-100"
+                    ? "border-[#BDD1F6] bg-[#D6E2FA]/65"
+                    : "border-[#E6E8E7] bg-[#F4F5F4] hover:bg-[#EAECEB]"
                 }`}
               >
                 <span
                   className={`w-2.5 h-2.5 rounded-full ${
-                    !isActive ? "bg-amber-500" : "bg-slate-300"
+                    !isActive ? "bg-[#212224]" : "bg-[#B9BCBA]"
                   }`}
                 />
                 <div>
-                  <p className="text-xs font-semibold text-slate-900">Paused</p>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-xs font-bold text-[#151617]">Paused</p>
+                  <p className="text-[11px] text-[#6A6D6B]">
                     Shows fallback notice
                   </p>
                 </div>
@@ -414,17 +416,17 @@ export function EditCardModal({
         </form>
 
         {/* Footer */}
-        <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-6 py-4 bg-[#F4F5F4] border-t border-[#E6E8E7] flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
             disabled={downloading}
             onClick={handleDownloadQr}
-            className="px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+            className="tr-btn-press px-4 py-2 rounded-full bg-white border border-[#E6E8E7] hover:bg-[#EAECEB] text-[#151617] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
             {downloading ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
             ) : (
-              <Download className="w-3.5 h-3.5" />
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
             )}
             <span>Download Updated QR PNG</span>
           </button>
@@ -433,7 +435,7 @@ export function EditCardModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-2 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 text-xs font-semibold transition-colors"
+              className="px-4 py-2 rounded-full bg-white border border-[#E6E8E7] text-[#6A6D6B] hover:text-[#151617] hover:bg-[#EAECEB] text-xs font-semibold transition-colors cursor-pointer"
             >
               Cancel
             </button>
@@ -441,12 +443,12 @@ export function EditCardModal({
               type="submit"
               form="edit-card-form"
               disabled={saving}
-              className="px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors"
+              className="tr-btn-press px-5 py-2 rounded-full bg-[#212224] hover:bg-[#151617] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               {saving ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
               ) : (
-                <Save className="w-3.5 h-3.5" />
+                <Save className="w-3.5 h-3.5" aria-hidden="true" />
               )}
               <span>{saving ? "Saving..." : "Save Changes"}</span>
             </button>

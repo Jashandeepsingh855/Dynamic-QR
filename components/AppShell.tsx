@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -10,12 +10,15 @@ import {
   Search,
   Menu,
   X,
-  Nfc,
   Receipt,
   FilePlus2,
   ClipboardCheck,
   BarChart3,
   Settings,
+  Plus,
+  Nfc,
+  ArrowLeft,
+  Sparkles,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
@@ -26,6 +29,63 @@ interface AppShellProps {
   children: ReactNode;
 }
 
+interface WorkspaceModuleSlot {
+  id: string;
+  label: string;
+  href: string;
+  match: (pathname: string) => boolean;
+}
+
+const WORKSPACE_MODULES: WorkspaceModuleSlot[] = [
+  {
+    id: "standees",
+    label: "Standees",
+    href: "/dashboard",
+    match: (p) => p === "/dashboard" || p.startsWith("/cards"),
+  },
+  {
+    id: "invoices",
+    label: "Invoices",
+    href: "/bills",
+    match: (p) => p.startsWith("/bills"),
+  },
+  {
+    id: "jobs",
+    label: "Jobs",
+    href: "/tracker",
+    match: (p) => p === "/tracker",
+  },
+  {
+    id: "sales",
+    label: "Revenue",
+    href: "/tracker/sales",
+    match: (p) => p.startsWith("/tracker/sales"),
+  },
+];
+
+const UPCOMING_MODULES = [
+  {
+    title: "Digital Menu & Catalog Builder",
+    note: "Publish live QR menus linked directly to existing client standees.",
+    tone: "sand" as const,
+  },
+  {
+    title: "Video Proofing & Reel Approvals",
+    note: "Share reel cuts with timestamp client notes before final billing.",
+    tone: "blue" as const,
+  },
+  {
+    title: "Client Onboarding Checklists",
+    note: "Collect logos, Google review URLs, and GST details in one link.",
+    tone: "sand" as const,
+  },
+  {
+    title: "Scheduled WhatsApp Follow-Ups",
+    note: "Automated advance & balance reminders synced with UPI QR payloads.",
+    tone: "blue" as const,
+  },
+] as const;
+
 export function AppShell({
   userEmail,
   searchQuery,
@@ -35,12 +95,25 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [modulesModalOpen, setModulesModalOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
-  const initials = userEmail.slice(0, 2).toUpperCase() || "TR";
+  const initials = userEmail.slice(0, 2).toUpperCase() || "TS";
   const isBillingSection = pathname.startsWith("/bills");
   const isTrackerSection = pathname.startsWith("/tracker");
   const isInvoiceOrTracker = isBillingSection || isTrackerSection;
+
+  useEffect(() => {
+    if (!modulesModalOpen && !mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setModulesModalOpen(false);
+        setMobileOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [modulesModalOpen, mobileOpen]);
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -59,9 +132,48 @@ export function AppShell({
     }
   }
 
+  const railLinks = [
+    {
+      href: "/dashboard",
+      label: "QR & NFC Standees",
+      icon: LayoutGrid,
+      active: pathname === "/dashboard",
+    },
+    {
+      href: "/cards/new",
+      label: "Create New Standee",
+      icon: Nfc,
+      active: pathname.startsWith("/cards/new"),
+    },
+    {
+      href: "/bills",
+      label: "All 3-Page Invoices",
+      icon: Receipt,
+      active: pathname === "/bills",
+    },
+    {
+      href: "/bills/new",
+      label: "Invoice Studio",
+      icon: FilePlus2,
+      active: pathname.startsWith("/bills/new"),
+    },
+    {
+      href: "/tracker",
+      label: "Job & Payment Tracker",
+      icon: ClipboardCheck,
+      active: pathname === "/tracker",
+    },
+    {
+      href: "/tracker/sales",
+      label: "Monthly Sales & Services",
+      icon: BarChart3,
+      active: pathname.startsWith("/tracker/sales"),
+    },
+  ];
+
   const navSections = [
     {
-      title: "QR & NFC Cards",
+      title: "QR & NFC Standees",
       items: [
         {
           href: "/dashboard",
@@ -78,7 +190,7 @@ export function AppShell({
       ],
     },
     {
-      title: "Billing & Invoices",
+      title: "3-Page UPI Invoices",
       items: [
         {
           href: "/bills/new",
@@ -95,7 +207,7 @@ export function AppShell({
       ],
     },
     {
-      title: "Agency Tracker",
+      title: "Jobs & Revenue",
       items: [
         {
           href: "/tracker",
@@ -113,213 +225,491 @@ export function AppShell({
     },
   ];
 
-  return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
-      {/* Mobile backdrop */}
-      {mobileOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-xs lg:hidden print:hidden"
-          onClick={() => setMobileOpen(false)}
-        />
-      )}
+  const currentSectionLabel = isTrackerSection
+    ? "Jobs & Revenue"
+    : isBillingSection
+    ? "3-Page UPI Invoices"
+    : pathname === "/settings"
+    ? "UPI & Brand Settings"
+    : "QR & NFC Standees";
 
-      {/* Sidebar (260px fixed on desktop) */}
-      <aside
-        data-lenis-prevent
-        className={`fixed left-0 top-0 h-full w-[260px] bg-white border-r border-slate-200 z-50 flex flex-col justify-between select-none transition-transform duration-200 overflow-y-auto overscroll-contain print:hidden ${
-          mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
-        }`}
-      >
-        <div className="flex flex-col">
-          <div className="h-16 px-4 flex items-center justify-between border-b border-slate-200">
+  const mobileSectionLabel = isTrackerSection
+    ? "Jobs"
+    : isBillingSection
+    ? "Invoices"
+    : pathname === "/settings"
+    ? "Settings"
+    : "Standees";
+
+  return (
+    <div className="min-h-screen bg-[#E4E6E5] text-[#151617] p-2 sm:p-4 lg:p-5 print:bg-white print:p-0">
+      {/* Main Soft-Alabaster Rounded Workspace Frame */}
+      <div className="max-w-[1460px] mx-auto bg-[#F4F5F4] rounded-[24px] sm:rounded-[34px] border border-white/80 shadow-[0_28px_80px_-28px_rgba(21,22,23,0.16)] min-h-[calc(100vh-2.5rem)] flex flex-col lg:flex-row p-3 sm:p-5 lg:p-6 gap-5 lg:gap-6 print:bg-white print:rounded-none print:border-0 print:shadow-none print:p-0 print:min-h-0 print:block">
+        {/* Desktop Left Light Minimal Vertical Icon Rail */}
+        <aside
+          aria-label="Workspace navigation rail"
+          className="hidden lg:flex flex-col items-center justify-between w-[72px] shrink-0 lg:sticky lg:top-6 lg:h-[calc(100vh-5.5rem)] py-1 select-none print:hidden"
+        >
+          {/* Top Brand Mark & Back to Overview */}
+          <div className="flex flex-col items-center gap-3">
             <Link
               href="/dashboard"
-              className="flex items-center gap-2.5"
-              onClick={() => setMobileOpen(false)}
+              className="font-heading text-base font-extrabold tracking-tight text-[#151617] hover:opacity-75 transition-opacity"
+              title="TapReview Suite"
             >
-              <div className="w-8 h-8 rounded-lg bg-[#2563EB] flex items-center justify-center text-white shadow-xs">
-                <Nfc className="w-4 h-4" />
-              </div>
-              <span className="font-heading text-[15px] font-bold text-slate-900 tracking-tight">
-                TapReview
-              </span>
+              TR<span className="text-[#C79C5B]">+</span>
             </Link>
-            <div className="flex items-center gap-1.5">
-              <span className="px-2 py-0.5 rounded border border-slate-200 bg-slate-100 text-slate-700 font-mono text-[10px] font-semibold uppercase tracking-wider">
-                Console
-              </span>
-              <button
-                type="button"
-                aria-label="Close navigation menu"
-                onClick={() => setMobileOpen(false)}
-                className="lg:hidden p-1 rounded text-slate-500 hover:bg-slate-100"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+
+            <Link
+              href={pathname === "/dashboard" ? "/tracker" : "/dashboard"}
+              aria-label={
+                pathname === "/dashboard"
+                  ? "Open Job Tracker"
+                  : "Back to Dashboard"
+              }
+              title={
+                pathname === "/dashboard"
+                  ? "Open Job Tracker"
+                  : "Back to Dashboard"
+              }
+              className="tr-btn-press w-10 h-10 rounded-full bg-white border border-[#E6E8E7] shadow-xs flex items-center justify-center text-[#151617] hover:bg-[#EAECEB]"
+            >
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            </Link>
           </div>
 
-          <nav className="flex flex-col gap-3.5 p-2.5 mt-1 overflow-y-auto">
-            {navSections.map((section, idx) => (
-              <div
-                key={section.title}
-                className={idx > 0 ? "pt-3 border-t border-slate-100" : ""}
-              >
-                <p className="px-3 pb-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  {section.title}
-                </p>
-                <div className="flex flex-col gap-1">
-                  {section.items.map((item) => {
-                    const Icon = item.icon;
+          {/* White Pill Icon Capsule with Warm Sand Active Squircle */}
+          <nav
+            aria-label="Primary modules"
+            className="flex flex-col items-center gap-1.5 p-2 rounded-[28px] bg-white border border-[#E6E8E7] shadow-[0_8px_24px_-12px_rgba(21,22,23,0.12)] my-auto"
+          >
+            {railLinks.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-label={item.label}
+                  aria-current={item.active ? "page" : undefined}
+                  title={item.label}
+                  className={`tr-btn-press w-11 h-11 rounded-[16px] flex items-center justify-center ${
+                    item.active
+                      ? "bg-[#F5E0C0] text-[#151617] shadow-xs"
+                      : "text-[#6A6D6B] hover:text-[#151617] hover:bg-[#F4F5F4]"
+                  }`}
+                >
+                  <Icon className="w-[18px] h-[18px]" aria-hidden="true" />
+                </Link>
+              );
+            })}
+
+            <div className="w-6 h-px bg-[#E6E8E7] my-0.5" />
+
+            <button
+              type="button"
+              onClick={() => setModulesModalOpen(true)}
+              aria-label="Upcoming modular extensions"
+              title="+ More Soon Modules"
+              className="tr-btn-press w-11 h-11 rounded-[16px] flex items-center justify-center text-[#6A6D6B] hover:text-[#151617] hover:bg-[#D6E2FA]/60 cursor-pointer"
+            >
+              <Plus className="w-[18px] h-[18px]" aria-hidden="true" />
+            </button>
+          </nav>
+
+          {/* Bottom Settings & Sign Out Actions */}
+          <div className="flex flex-col items-center gap-2">
+            <Link
+              href="/settings"
+              aria-label="UPI and Brand Settings"
+              aria-current={pathname === "/settings" ? "page" : undefined}
+              title="UPI & Brand Settings"
+              className={`tr-btn-press w-10 h-10 rounded-full border flex items-center justify-center ${
+                pathname === "/settings"
+                  ? "bg-[#F5E0C0] border-[#ECD0A6] text-[#151617]"
+                  : "bg-white border-[#E6E8E7] text-[#6A6D6B] hover:text-[#151617] hover:bg-[#EAECEB]"
+              }`}
+            >
+              <Settings className="w-4 h-4" aria-hidden="true" />
+            </Link>
+
+            <button
+              type="button"
+              disabled={signingOut}
+              onClick={handleSignOut}
+              aria-label="Log out"
+              title={`Signed in as ${userEmail} — Click to log out`}
+              className="tr-btn-press w-10 h-10 rounded-full bg-[#212224] hover:bg-[#151617] disabled:opacity-60 text-white flex items-center justify-center text-xs font-bold shadow-xs cursor-pointer"
+            >
+              {signingOut ? (
+                <span className="text-[10px]">...</span>
+              ) : (
+                <LogOut className="w-4 h-4" aria-hidden="true" />
+              )}
+            </button>
+          </div>
+        </aside>
+
+        {/* Mobile Slide-Over Drawer */}
+        {mobileOpen && (
+          <div
+            className="fixed inset-0 z-50 bg-[#151617]/35 backdrop-blur-xs lg:hidden print:hidden"
+            onClick={() => setMobileOpen(false)}
+          >
+            <aside
+              data-lenis-prevent
+              aria-label="Mobile navigation drawer"
+              className="fixed left-3 top-3 bottom-3 w-[285px] max-w-[calc(100vw-1.5rem)] bg-[#F4F5F4] rounded-[28px] border border-white shadow-2xl p-4 flex flex-col justify-between overflow-y-auto overscroll-contain"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="space-y-4">
+                <div className="flex items-center justify-between pb-3 border-b border-[#E6E8E7]">
+                  <Link
+                    href="/dashboard"
+                    onClick={() => setMobileOpen(false)}
+                    className="font-heading text-lg font-extrabold tracking-tight text-[#151617]"
+                  >
+                    TR<span className="text-[#C79C5B]">+</span>{" "}
+                    <span className="text-sm font-bold ml-1">TapReview Suite</span>
+                  </Link>
+                  <button
+                    type="button"
+                    aria-label="Close navigation menu"
+                    onClick={() => setMobileOpen(false)}
+                    className="w-10 h-10 rounded-full bg-white border border-[#E6E8E7] text-[#151617] flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <nav className="space-y-4">
+                  {navSections.map((section) => (
+                    <div key={section.title} className="space-y-1.5">
+                      <p className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-[#6A6D6B]">
+                        {section.title}
+                      </p>
+                      <div className="space-y-1">
+                        {section.items.map((item) => {
+                          const Icon = item.icon;
+                          return (
+                            <Link
+                              key={item.href}
+                              href={item.href}
+                              onClick={() => setMobileOpen(false)}
+                              className={`flex items-center gap-2.5 px-3 py-2.5 rounded-2xl text-sm transition-colors ${
+                                item.active
+                                  ? "bg-[#F5E0C0] text-[#151617] font-semibold"
+                                  : "bg-white/70 text-[#151617] hover:bg-white font-medium border border-transparent hover:border-[#E6E8E7]"
+                              }`}
+                            >
+                              <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                              <span>{item.label}</span>
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileOpen(false);
+                      setModulesModalOpen(true);
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-3.5 py-3 rounded-2xl border border-dashed border-[#B9BCBA] bg-white/80 hover:bg-white text-left cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#151617]">
+                        + More Soon
+                      </p>
+                      <p className="text-[11px] text-[#6A6D6B] truncate">
+                        Upcoming studio modules
+                      </p>
+                    </div>
+                    <span className="w-7 h-7 rounded-full bg-[#D6E2FA] text-[#151617] flex items-center justify-center shrink-0">
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    </span>
+                  </button>
+                </nav>
+              </div>
+
+              <div className="mt-5 p-3.5 rounded-2xl bg-white border border-[#E6E8E7] space-y-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-full bg-[#212224] text-white font-bold text-xs flex items-center justify-center shrink-0">
+                    {initials}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#151617] truncate">
+                      Studio Workspace
+                    </p>
+                    <p className="text-[11px] text-[#6A6D6B] truncate">
+                      {userEmail}
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#E6E8E7]">
+                  <Link
+                    href="/settings"
+                    onClick={() => setMobileOpen(false)}
+                    className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-full text-xs font-semibold ${
+                      pathname === "/settings"
+                        ? "bg-[#212224] text-white"
+                        : "bg-[#F4F5F4] text-[#151617]"
+                    }`}
+                  >
+                    <Settings className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Settings</span>
+                  </Link>
+                  <button
+                    type="button"
+                    disabled={signingOut}
+                    onClick={handleSignOut}
+                    className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-full bg-[#EAECEB] text-[#151617] hover:text-[#DC2626] text-xs font-semibold cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{signingOut ? "..." : "Log Out"}</span>
+                  </button>
+                </div>
+              </div>
+            </aside>
+          </div>
+        )}
+
+        {/* Main Workspace Stage */}
+        <div className="flex-1 min-w-0 flex flex-col gap-5 print:block">
+          {/* Compact Top Header Row (Mobile-first 2-tier alignment, Desktop single row) */}
+          <header className="flex flex-col gap-2.5 print:hidden">
+            {/* Mobile Compact Bar (<lg) + Desktop Unified Bar (>=xl) */}
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  aria-label="Open navigation menu"
+                  onClick={() => setMobileOpen(true)}
+                  className="lg:hidden min-w-[44px] min-h-[44px] rounded-full bg-white border border-[#E6E8E7] text-[#151617] flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <Menu className="w-4 h-4" aria-hidden="true" />
+                </button>
+
+                <Link
+                  href="/dashboard"
+                  className="lg:hidden font-heading text-base font-extrabold tracking-tight text-[#151617] whitespace-nowrap"
+                >
+                  TR<span className="text-[#C79C5B]">+</span>{" "}
+                  <span className="text-xs font-bold text-[#6A6D6B] ml-0.5">
+                    {mobileSectionLabel}
+                  </span>
+                </Link>
+
+                <nav
+                  aria-label="Workspace tool switcher"
+                  className="hidden xl:flex items-center gap-1 p-1 rounded-full bg-white border border-[#E6E8E7]"
+                >
+                  {WORKSPACE_MODULES.map((mod) => {
+                    const active = mod.match(pathname);
                     return (
                       <Link
-                        key={item.href}
-                        href={item.href}
-                        onClick={() => setMobileOpen(false)}
-                        className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm transition-all ${
-                          item.active
-                            ? "bg-[#0F172A] text-white font-semibold shadow-xs"
-                            : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium"
+                        key={mod.id}
+                        href={mod.href}
+                        aria-current={active ? "page" : undefined}
+                        className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap ${
+                          active
+                            ? "bg-[#212224] text-white shadow-xs"
+                            : "text-[#6A6D6B] hover:text-[#151617] hover:bg-[#F4F5F4]"
                         }`}
                       >
-                        <Icon
-                          className={`w-[18px] h-[18px] ${
-                            item.active ? "text-slate-200" : "text-slate-400"
-                          }`}
-                        />
-                        <span>{item.label}</span>
+                        {mod.label}
                       </Link>
                     );
                   })}
-                </div>
+                  <button
+                    type="button"
+                    onClick={() => setModulesModalOpen(true)}
+                    className="px-3.5 py-1.5 rounded-full text-xs font-semibold text-[#151617] bg-[#F5E0C0]/60 hover:bg-[#F5E0C0] transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    + More Soon
+                  </button>
+                </nav>
               </div>
-            ))}
-          </nav>
-        </div>
 
-        {/* User Footer Card */}
-        <div className="p-2.5 border-t border-slate-200">
-          <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg flex flex-col gap-2">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-md bg-[#2563EB] text-white font-bold text-xs flex items-center justify-center shrink-0">
-                {initials}
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-1">
-                  <p className="text-[13px] font-semibold text-slate-900 truncate">
-                    Reseller Admin
-                  </p>
-                  <span className="px-1.5 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-emerald-700 font-mono text-[9px] uppercase tracking-wide font-semibold">
-                    Live
+              <div className="flex items-center gap-2 shrink-0">
+                {onSearchChange ? (
+                  <div className="hidden sm:block relative w-52">
+                    <Search
+                      className="w-3.5 h-3.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6A6D6B]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="text"
+                      value={searchQuery ?? ""}
+                      onChange={(e) => onSearchChange(e.target.value)}
+                      placeholder={
+                        isTrackerSection
+                          ? "Search client, #, slug..."
+                          : isBillingSection
+                          ? "Search invoice #, client..."
+                          : "Search client, slug..."
+                      }
+                      className="w-full pl-9 pr-3.5 py-2 rounded-full bg-white border border-[#E6E8E7] text-xs font-medium text-[#151617] placeholder:text-[#6A6D6B] focus:outline-none focus:border-[#151617] transition-colors"
+                    />
+                  </div>
+                ) : (
+                  <span className="hidden xl:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#D6E2FA]/70 text-[#151617] text-xs font-semibold">
+                    {currentSectionLabel}
                   </span>
-                </div>
-                <p className="text-[11px] text-slate-500 truncate">
-                  {userEmail}
-                </p>
+                )}
+
+                <Link
+                  href={isInvoiceOrTracker ? "/bills/new" : "/cards/new"}
+                  className="tr-btn-press inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-[#212224] hover:bg-[#151617] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                >
+                  {isInvoiceOrTracker ? (
+                    <FilePlus2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <PlusCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>{isInvoiceOrTracker ? "New Invoice" : "New Standee"}</span>
+                </Link>
               </div>
             </div>
-            <div className="pt-1.5 border-t border-slate-200 space-y-1">
-              <Link
-                href="/settings"
-                onClick={() => setMobileOpen(false)}
-                className={`w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded text-xs font-medium transition-colors ${
-                  pathname === "/settings"
-                    ? "bg-[#0F172A] text-white font-semibold"
-                    : "text-slate-700 hover:bg-slate-200/70"
-                }`}
-              >
-                <Settings className="w-3.5 h-3.5" />
-                <span>UPI &amp; Brand Settings</span>
-              </Link>
+
+            {/* Clean Single-Row Switcher on Mobile / Tablet (<xl) */}
+            <nav
+              aria-label="Compact workspace tool switcher"
+              className="xl:hidden grid grid-cols-5 items-center gap-1 p-1 rounded-full bg-white border border-[#E6E8E7]"
+            >
+              {WORKSPACE_MODULES.map((mod) => {
+                const active = mod.match(pathname);
+                return (
+                  <Link
+                    key={mod.id}
+                    href={mod.href}
+                    aria-current={active ? "page" : undefined}
+                    className={`text-center px-1.5 sm:px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold transition-all whitespace-nowrap ${
+                      active
+                        ? "bg-[#212224] text-white shadow-xs"
+                        : "text-[#6A6D6B] hover:text-[#151617] hover:bg-[#F4F5F4]"
+                    }`}
+                  >
+                    {mod.label}
+                  </Link>
+                );
+              })}
               <button
                 type="button"
-                disabled={signingOut}
-                onClick={handleSignOut}
-                className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded text-slate-600 hover:text-rose-700 hover:bg-rose-50 font-mono text-[11px] font-medium transition-colors"
+                onClick={() => setModulesModalOpen(true)}
+                className="text-center px-1.5 sm:px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-semibold text-[#151617] bg-[#F5E0C0]/65 hover:bg-[#F5E0C0] transition-colors whitespace-nowrap cursor-pointer"
               >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>{signingOut ? "Signing out..." : "Log Out"}</span>
+                + More
               </button>
-            </div>
-          </div>
-        </div>
-      </aside>
+            </nav>
 
-      {/* Main Content Wrapper */}
-      <div className="lg:pl-[260px] print:pl-0 min-w-0 overflow-x-hidden">
-        <header className="fixed top-0 left-0 lg:left-[260px] right-0 h-16 bg-white/95 backdrop-blur-md border-b border-slate-200 z-30 flex items-center justify-between gap-2 px-3 sm:px-6 print:hidden">
-          <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0 max-w-md">
-            <button
-              type="button"
-              aria-label="Open navigation menu"
-              onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100 border border-slate-200 shrink-0"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
-
-            {onSearchChange ? (
-              <div className="relative w-full min-w-0">
-                <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            {/* Full-width Mobile Search Pill (<sm screens only when active) */}
+            {onSearchChange && (
+              <div className="sm:hidden relative w-full">
+                <Search
+                  className="w-3.5 h-3.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6A6D6B]"
+                  aria-hidden="true"
+                />
                 <input
                   type="text"
                   value={searchQuery ?? ""}
                   onChange={(e) => onSearchChange(e.target.value)}
                   placeholder={
                     isTrackerSection
-                      ? "Search client, #, slug..."
+                      ? "Search client, invoice #, slug..."
                       : isBillingSection
                       ? "Search invoice #, client..."
-                      : "Search business, slug..."
+                      : "Search client, slug, phone..."
                   }
-                  className="w-full pl-9 pr-2.5 py-1.5 bg-slate-50 rounded-lg text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 border border-slate-200 focus:border-[#2563EB] focus:bg-white focus:outline-none transition-all"
+                  className="w-full pl-9 pr-3.5 py-2.5 rounded-full bg-white border border-[#E6E8E7] text-xs font-medium text-[#151617] placeholder:text-[#6A6D6B] focus:outline-none focus:border-[#151617] transition-colors"
                 />
               </div>
-            ) : (
-              <div className="flex items-center gap-1.5 sm:gap-2 text-xs text-slate-500 font-medium truncate">
-                <span className="hidden sm:inline">TapReview Manager</span>
-                <span className="hidden sm:inline text-slate-300">/</span>
-                <span className="text-slate-800 font-semibold truncate">
-                  {isTrackerSection
-                    ? "Agency Tracker"
-                    : isBillingSection
-                    ? "Billing & Invoices"
-                    : pathname === "/settings"
-                    ? "UPI & Brand Settings"
-                    : "QR & NFC Studio"}
-                </span>
-              </div>
             )}
-          </div>
+          </header>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-pulse" />
-              <span className="font-mono text-[11px] text-emerald-800 font-medium">
-                Cloud Sync Active
-              </span>
-            </div>
-            <Link
-              href={isInvoiceOrTracker ? "/bills/new" : "/cards/new"}
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors whitespace-nowrap"
-            >
-              {isInvoiceOrTracker ? (
-                <FilePlus2 className="w-3.5 h-3.5 shrink-0" />
-              ) : (
-                <PlusCircle className="w-3.5 h-3.5 shrink-0" />
-              )}
-              <span className="hidden xs:inline sm:inline">
-                {isInvoiceOrTracker ? "New Invoice" : "New Card"}
-              </span>
-              <span className="xs:hidden sm:hidden">
-                {isInvoiceOrTracker ? "Invoice" : "Card"}
-              </span>
-            </Link>
-          </div>
-        </header>
-
-        <main className="pt-16 min-h-screen print:pt-0">{children}</main>
+          <main className="flex-1 min-w-0 print:p-0">{children}</main>
+        </div>
       </div>
+
+      {/* Modular "+ More Soon" Architecture Dialog */}
+      {modulesModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="upcoming-modules-title"
+          data-lenis-prevent
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#151617]/40 backdrop-blur-xs print:hidden"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setModulesModalOpen(false);
+          }}
+        >
+          <div className="w-full max-w-xl bg-[#F4F5F4] rounded-[30px] border border-white shadow-[0_24px_64px_-20px_rgba(21,22,23,0.3)] overflow-hidden">
+            <div className="px-6 py-5 bg-white border-b border-[#E6E8E7] flex items-start justify-between gap-3">
+              <div>
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F5E0C0] text-[#151617] text-[11px] font-bold">
+                  <Sparkles className="w-3 h-3" aria-hidden="true" />
+                  Modular Workspace Roadmap
+                </span>
+                <h2
+                  id="upcoming-modules-title"
+                  className="font-heading text-xl font-bold text-[#151617] tracking-tight mt-2"
+                >
+                  Built for upcoming agency tools
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModulesModalOpen(false)}
+                aria-label="Close upcoming modules dialog"
+                className="w-9 h-9 rounded-full bg-[#F4F5F4] hover:bg-[#EAECEB] text-[#151617] flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <p className="text-sm text-[#6A6D6B] leading-relaxed">
+                New modules plug directly into your existing client directory,
+                UPI profile, and 3-page invoice engine without changing core navigation.
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {UPCOMING_MODULES.map((mod) => (
+                  <div
+                    key={mod.title}
+                    className={`p-4 rounded-2xl border border-dashed border-[#C7CAC8] space-y-1.5 ${
+                      mod.tone === "sand"
+                        ? "bg-[#F5E0C0]/45"
+                        : "bg-[#D6E2FA]/45"
+                    }`}
+                  >
+                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-white text-[#151617] text-[10px] font-bold uppercase tracking-wider">
+                      Planned
+                    </span>
+                    <p className="text-sm font-bold text-[#151617]">
+                      {mod.title}
+                    </p>
+                    <p className="text-xs text-[#6A6D6B] leading-relaxed">
+                      {mod.note}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={() => setModulesModalOpen(false)}
+                  className="tr-btn-press px-5 py-2.5 rounded-full bg-[#212224] hover:bg-[#151617] text-white text-xs font-semibold cursor-pointer"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

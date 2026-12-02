@@ -88,9 +88,9 @@ export function LogoUploader({ value, onChange, userId }: LogoUploaderProps) {
       />
 
       {value ? (
-        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="p-3.5 rounded-2xl bg-[#F4F5F4] border border-[#E6E8E7] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-12 h-12 p-1.5 rounded-lg bg-white border border-slate-200 shadow-xs flex items-center justify-center shrink-0 overflow-hidden">
+            <div className="w-12 h-12 p-1.5 rounded-2xl bg-white border border-[#E6E8E7] flex items-center justify-center shrink-0 overflow-hidden">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={value}
@@ -99,20 +99,20 @@ export function LogoUploader({ value, onChange, userId }: LogoUploaderProps) {
               />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-slate-900 truncate">
+              <p className="text-sm font-bold text-[#151617] truncate">
                 Logo Ready
               </p>
-              <p className="text-xs text-slate-500 truncate">
+              <p className="text-xs text-[#6A6D6B] truncate">
                 Stored permanently in Supabase Storage
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
             <button
               type="button"
               disabled={uploading}
               onClick={() => inputRef.current?.click()}
-              className="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-100 transition-colors"
+              className="tr-btn-press px-3.5 py-2 rounded-full bg-white border border-[#E6E8E7] text-[#151617] text-xs font-semibold hover:bg-[#EAECEB] cursor-pointer"
             >
               {uploading ? "Uploading..." : "Change"}
             </button>
@@ -120,10 +120,10 @@ export function LogoUploader({ value, onChange, userId }: LogoUploaderProps) {
               type="button"
               disabled={uploading}
               onClick={() => onChange(null)}
-              className="px-3 py-1.5 rounded-lg bg-white border border-rose-200 text-rose-700 text-xs font-semibold hover:bg-rose-50 transition-colors inline-flex items-center gap-1"
+              className="tr-btn-press px-3.5 py-2 rounded-full bg-white border border-rose-200 text-[#DC2626] text-xs font-semibold hover:bg-rose-50 inline-flex items-center justify-center gap-1 cursor-pointer"
             >
-              <Trash2 className="w-3.5 h-3.5" />
-              Remove
+              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Remove</span>
             </button>
           </div>
         </div>
@@ -144,28 +144,28 @@ export function LogoUploader({ value, onChange, userId }: LogoUploaderProps) {
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
-          className={`rounded-xl border-2 border-dashed p-5 text-center cursor-pointer transition-all ${
+          className={`rounded-2xl border border-dashed p-5 text-center cursor-pointer transition-colors ${
             dragging
-              ? "border-[#2563EB] bg-blue-50/50"
-              : "border-slate-300 bg-slate-50/70 hover:border-slate-400 hover:bg-slate-50"
+              ? "border-[#151617] bg-[#F5E0C0]/60"
+              : "border-[#C7CAC8] bg-[#F4F5F4] hover:border-[#151617]/50 hover:bg-[#EAECEB]/60"
           }`}
         >
-          <div className="flex flex-col items-center gap-1.5">
-            <div className="w-10 h-10 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-700 shadow-xs">
+          <div className="flex flex-col items-center gap-2">
+            <div className="w-10 h-10 rounded-full bg-[#F5E0C0] flex items-center justify-center text-[#151617]">
               {uploading ? (
-                <Loader2 className="w-5 h-5 animate-spin text-[#2563EB]" />
+                <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
               ) : (
-                <UploadCloud className="w-5 h-5 text-[#2563EB]" />
+                <UploadCloud className="w-5 h-5" aria-hidden="true" />
               )}
             </div>
-            <p className="text-sm font-semibold text-slate-800">
+            <p className="text-sm font-semibold text-[#151617]">
               {uploading
                 ? "Uploading logo to cloud..."
-                : "Drop business logo here, or click to browse"}
+                : "Tap to upload logo, or drag and drop"}
             </p>
-            <p className="text-xs text-slate-500 inline-flex items-center gap-1">
-              <ImageIcon className="w-3.5 h-3.5" />
-              PNG, JPG, or WebP • Max 5 MB • Centered inside QR badge
+            <p className="text-xs text-[#6A6D6B] inline-flex items-center gap-1 flex-wrap justify-center">
+              <ImageIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>PNG, JPG, or WebP · Max 5 MB</span>
             </p>
           </div>
         </div>
