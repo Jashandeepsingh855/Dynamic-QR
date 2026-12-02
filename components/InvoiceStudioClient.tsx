@@ -1054,7 +1054,7 @@ export function InvoiceStudioClient({
                   Live Preview — <strong className="text-slate-800">{templateDef.name}</strong>
                 </span>
                 <span className="font-mono text-[11px]">
-                  Tip: Use Print / Save PDF in Landscape orientation
+                  Tip: Print / Save PDF exports 3 separate portrait A4 pages
                 </span>
               </div>
               <div className="overflow-x-auto pb-4 print:overflow-visible print:pb-0">
