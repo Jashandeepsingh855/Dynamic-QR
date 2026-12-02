@@ -66,6 +66,7 @@ export function QrCodePreview({
 
           if (!active || !containerRef.current) return;
 
+          const renderSize = Math.max(size, 160);
           const options = buildQrStylingOptions({
             url,
             qrColor: color,
@@ -73,9 +74,9 @@ export function QrCodePreview({
             gradientColor,
             dotStyle,
             cornerStyle,
-            size,
+            size: renderSize,
             type: "svg",
-            margin: size < 80 ? 2 : 4,
+            margin: size < 80 ? 6 : 4,
             embeddedLogo,
           });
 

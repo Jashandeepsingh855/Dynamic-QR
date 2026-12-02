@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Nfc,
@@ -16,6 +16,7 @@ import {
   Trash2,
   Pencil,
   Loader2,
+  X,
 } from "lucide-react";
 import { Card } from "@/lib/types";
 import { computeDashboardStats } from "@/lib/cards";
@@ -46,8 +47,18 @@ export function DashboardClient({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [editingCard, setEditingCard] = useState<Card | null>(null);
+  const [previewCard, setPreviewCard] = useState<Card | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!previewCard) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPreviewCard(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [previewCard]);
 
   const origin = useOrigin();
 
@@ -462,14 +473,14 @@ export function DashboardClient({
                         <td className="py-3 px-4 text-center">
                           <button
                             type="button"
-                            onClick={() => void handleDownloadQr(card)}
-                            title="Click to download 1000×1200px print QR"
-                            className="inline-flex items-center justify-center p-1 rounded-lg border border-slate-200 bg-white hover:border-slate-400 transition-colors"
+                            onClick={() => setPreviewCard(card)}
+                            title="Click to preview QR code"
+                            className="inline-flex items-center justify-center p-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#2563EB] hover:shadow-xs transition-all cursor-pointer"
                           >
                             <QrCodePreview
                               url={cardUrl}
                               color={card.qr_color || "#0F172A"}
-                              size={36}
+                              size={40}
                               showLogo={false}
                             />
                           </button>
@@ -553,6 +564,91 @@ export function DashboardClient({
           )}
         </div>
       </div>
+
+      {previewCard && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-lenis-prevent
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPreviewCard(null);
+          }}
+        >
+          <div className="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="font-heading text-base font-bold text-slate-900 truncate">
+                  {previewCard.business_name}
+                </h2>
+                <p className="font-mono text-[11px] text-slate-500 truncate">
+                  {displayHost}/{previewCard.slug}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewCard(null)}
+                aria-label="Close QR preview"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 flex flex-col items-center text-center gap-4">
+              <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-xs">
+                <QrCodePreview
+                  url={`${origin}/${previewCard.slug}`}
+                  color={previewCard.qr_color || "#0F172A"}
+                  logoUrl={previewCard.logo_url}
+                  size={220}
+                />
+              </div>
+
+              <div className="space-y-1 w-full">
+                <p className="font-heading text-sm font-bold text-slate-900 truncate">
+                  {previewCard.qr_label || `Review ${previewCard.business_name}`}
+                </p>
+                <a
+                  href={previewCard.destination_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1 font-mono text-[11px] text-[#2563EB] hover:underline max-w-full"
+                >
+                  <span className="truncate">
+                    {previewCard.destination_url.replace(/^https?:\/\//, "")}
+                  </span>
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                </a>
+              </div>
+
+              <div className="w-full flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyLink(previewCard)}
+                  className="flex-1 py-2.5 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copy Link</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={downloadingId === previewCard.id}
+                  onClick={() => void handleDownloadQr(previewCard)}
+                  className="flex-1 py-2.5 px-3 rounded-lg bg-[#2563EB] hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  {downloadingId === previewCard.id ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  <span>Download PNG</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {editingCard && (
         <EditCardModal
