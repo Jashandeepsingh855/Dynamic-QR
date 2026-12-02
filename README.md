@@ -14,7 +14,8 @@ A full-stack Next.js (App Router) + Supabase console for NFC & Dynamic QR Review
    - Row-Level Security (RLS) policies allowing public reads on `/[slug]` and owner-only `INSERT`/`UPDATE`/`DELETE`.
    - The `public.increment_card_scan(card_slug)` RPC for atomic public scan counting.
    - The public `business-logos` Storage bucket and authenticated upload policies.
-4. *(Optional for instant sign-up without email verification)*: In **Authentication → Providers → Email**, disable **Confirm email** if you want to create your reseller account and sign in immediately without waiting for a confirmation link.
+4. *(Optional — Billing & Invoices Module)*: To persist brand billing profiles and invoices in Supabase (separate from `cards`), paste [`supabase-billing-setup.sql`](./supabase-billing-setup.sql) into **SQL Editor → New Query** and click **Run**. Until then, the Billing section automatically falls back to browser local storage.
+5. *(Optional for instant sign-up without email verification)*: In **Authentication → Providers → Email**, disable **Confirm email** if you want to create your reseller account and sign in immediately without waiting for a confirmation link.
 
 ---
 

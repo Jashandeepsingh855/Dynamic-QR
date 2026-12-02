@@ -11,6 +11,8 @@ import {
   Menu,
   X,
   Nfc,
+  Receipt,
+  FilePlus2,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
@@ -33,6 +35,7 @@ export function AppShell({
   const [signingOut, setSigningOut] = useState(false);
 
   const initials = userEmail.slice(0, 2).toUpperCase() || "TR";
+  const isBillingSection = pathname.startsWith("/bills");
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -46,7 +49,7 @@ export function AppShell({
     }
   }
 
-  const navItems = [
+  const cardNavItems = [
     {
       href: "/dashboard",
       label: "Dashboard & Cards",
@@ -61,19 +64,34 @@ export function AppShell({
     },
   ];
 
+  const billingNavItems = [
+    {
+      href: "/bills",
+      label: "Bills & Invoices",
+      icon: Receipt,
+      active: pathname === "/bills",
+    },
+    {
+      href: "/bills/new",
+      label: "New Invoice",
+      icon: FilePlus2,
+      active: pathname.startsWith("/bills/new"),
+    },
+  ];
+
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
       {/* Mobile backdrop */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-xs lg:hidden"
+          className="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-xs lg:hidden print:hidden"
           onClick={() => setMobileOpen(false)}
         />
       )}
 
       {/* Sidebar (260px fixed on desktop) */}
       <aside
-        className={`fixed left-0 top-0 h-full w-[260px] bg-white border-r border-slate-200 z-50 flex flex-col justify-between select-none transition-transform duration-200 ${
+        className={`fixed left-0 top-0 h-full w-[260px] bg-white border-r border-slate-200 z-50 flex flex-col justify-between select-none transition-transform duration-200 print:hidden ${
           mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         }`}
       >
@@ -106,29 +124,66 @@ export function AppShell({
             </div>
           </div>
 
-          <nav className="flex flex-col gap-1 p-2.5 mt-1">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setMobileOpen(false)}
-                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm transition-all ${
-                    item.active
-                      ? "bg-[#0F172A] text-white font-semibold shadow-xs"
-                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium"
-                  }`}
-                >
-                  <Icon
-                    className={`w-[18px] h-[18px] ${
-                      item.active ? "text-slate-200" : "text-slate-400"
-                    }`}
-                  />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
+          <nav className="flex flex-col gap-4 p-2.5 mt-1">
+            <div>
+              <p className="px-3 pb-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                QR &amp; NFC Cards
+              </p>
+              <div className="flex flex-col gap-1">
+                {cardNavItems.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMobileOpen(false)}
+                      className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm transition-all ${
+                        item.active
+                          ? "bg-[#0F172A] text-white font-semibold shadow-xs"
+                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium"
+                      }`}
+                    >
+                      <Icon
+                        className={`w-[18px] h-[18px] ${
+                          item.active ? "text-slate-200" : "text-slate-400"
+                        }`}
+                      />
+                      <span>{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-slate-100">
+              <p className="px-3 pb-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Billing &amp; Invoices
+              </p>
+              <div className="flex flex-col gap-1">
+                {billingNavItems.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMobileOpen(false)}
+                      className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm transition-all ${
+                        item.active
+                          ? "bg-[#0F172A] text-white font-semibold shadow-xs"
+                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium"
+                      }`}
+                    >
+                      <Icon
+                        className={`w-[18px] h-[18px] ${
+                          item.active ? "text-slate-200" : "text-slate-400"
+                        }`}
+                      />
+                      <span>{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
           </nav>
         </div>
 
@@ -169,8 +224,8 @@ export function AppShell({
       </aside>
 
       {/* Main Content Wrapper */}
-      <div className="lg:pl-[260px]">
-        <header className="fixed top-0 left-0 lg:left-[260px] right-0 h-16 bg-white/95 backdrop-blur-md border-b border-slate-200 z-30 flex items-center justify-between px-4 sm:px-6">
+      <div className="lg:pl-[260px] print:pl-0">
+        <header className="fixed top-0 left-0 lg:left-[260px] right-0 h-16 bg-white/95 backdrop-blur-md border-b border-slate-200 z-30 flex items-center justify-between px-4 sm:px-6 print:hidden">
           <div className="flex items-center gap-3 flex-1 max-w-md">
             <button
               type="button"
@@ -188,7 +243,11 @@ export function AppShell({
                   type="text"
                   value={searchQuery ?? ""}
                   onChange={(e) => onSearchChange(e.target.value)}
-                  placeholder="Search business name, slug, or phone..."
+                  placeholder={
+                    isBillingSection
+                      ? "Search invoice #, client, or project..."
+                      : "Search business name, slug, or phone..."
+                  }
                   className="w-full pl-9 pr-3 py-1.5 bg-slate-50 rounded-lg text-sm text-slate-900 placeholder:text-slate-400 border border-slate-200 focus:border-[#2563EB] focus:bg-white focus:outline-none transition-all"
                 />
               </div>
@@ -197,7 +256,7 @@ export function AppShell({
                 <span>TapReview Manager</span>
                 <span className="text-slate-300">/</span>
                 <span className="text-slate-800 font-semibold">
-                  QR & NFC Studio
+                  {isBillingSection ? "Billing & Invoices" : "QR & NFC Studio"}
                 </span>
               </div>
             )}
@@ -211,16 +270,20 @@ export function AppShell({
               </span>
             </div>
             <Link
-              href="/cards/new"
+              href={isBillingSection ? "/bills/new" : "/cards/new"}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors"
             >
-              <PlusCircle className="w-3.5 h-3.5" />
-              <span>New Card</span>
+              {isBillingSection ? (
+                <FilePlus2 className="w-3.5 h-3.5" />
+              ) : (
+                <PlusCircle className="w-3.5 h-3.5" />
+              )}
+              <span>{isBillingSection ? "New Invoice" : "New Card"}</span>
             </Link>
           </div>
         </header>
 
-        <main className="pt-16 min-h-screen">{children}</main>
+        <main className="pt-16 min-h-screen print:pt-0">{children}</main>
       </div>
     </div>
   );
