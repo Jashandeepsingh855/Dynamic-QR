@@ -1,8 +1,15 @@
 import { after } from "next/server";
 import { redirect } from "next/navigation";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { Nfc, Mail, ShieldAlert } from "lucide-react";
-import { createClient, isSupabaseServerConfigured } from "@/lib/supabase/server";
 import { isSafeHttpUrl } from "@/lib/cards";
+
+function getPublicSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) return null;
+  return createSupabaseClient(url, key, { auth: { persistSession: false } });
+}
 
 export default async function DynamicSlugRedirectPage({
   params,
@@ -10,9 +17,9 @@ export default async function DynamicSlugRedirectPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
+  const supabase = getPublicSupabase();
 
-  if (isSupabaseServerConfigured()) {
-    const supabase = await createClient();
+  if (supabase) {
     const { data: card } = await supabase
       .from("cards")
       .select("destination_url, is_active")
@@ -21,8 +28,10 @@ export default async function DynamicSlugRedirectPage({
 
     if (card && card.is_active && isSafeHttpUrl(card.destination_url)) {
       after(async () => {
-        const bgSupabase = await createClient();
-        await bgSupabase.rpc("increment_card_scan", { card_slug: slug });
+        const bgSupabase = getPublicSupabase();
+        if (bgSupabase) {
+          await bgSupabase.rpc("increment_card_scan", { card_slug: slug });
+        }
       });
 
       redirect(card.destination_url);

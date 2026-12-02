@@ -320,6 +320,12 @@ export function CardCreatorClient({
                     </code>
                   </span>
                 </p>
+                {displayHost.startsWith("localhost") && (
+                  <p className="text-[11px] text-amber-700">
+                    Note: localhost URLs only open on this computer. Deploy to
+                    Vercel with Deployment Protection disabled for phone scans.
+                  </p>
+                )}
               </div>
 
               {/* Destination URL */}
@@ -581,8 +587,8 @@ export function CardCreatorClient({
                     High (H) error correction • 1000×1200px PNG export
                   </p>
                 </div>
-                <span className="px-2 py-0.5 rounded border border-slate-200 bg-slate-50 font-mono text-[10px] text-slate-600 font-semibold">
-                  CR80 / PVC
+                <span className="px-2 py-0.5 rounded border border-amber-200 bg-amber-50 font-mono text-[10px] text-amber-800 font-semibold">
+                  Save to Activate
                 </span>
               </div>
 

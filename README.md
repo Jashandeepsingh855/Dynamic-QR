@@ -48,7 +48,10 @@ Open `http://localhost:3000/login` and click **Create Reseller Account** to regi
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 4. Click **Deploy**.
-5. **Connect a Custom Domain** (e.g., `tap.youragency.com`):
+5. **Disable Vercel Authentication (Required for Public QR/NFC Scans):**
+   - In your Vercel project, go to **Settings → Deployment Protection**.
+   - Make sure **Vercel Authentication** is disabled for Production (or set to **None**), otherwise scanning a QR code on a phone will redirect visitors to *"Log in to Vercel"* instead of your `/[slug]` review redirect.
+6. **Connect a Custom Domain** (e.g., `tap.youragency.com`):
    - In your Vercel project, go to **Settings → Domains** and add your domain.
    - Add the `CNAME` or `A` DNS record provided by Vercel at your domain registrar.
    - Once SSL is active, every new card link (`https://tap.youragency.com/card-101`) automatically encodes your custom domain into the QR code and NFC URL.
