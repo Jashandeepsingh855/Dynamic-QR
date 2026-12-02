@@ -15,6 +15,7 @@ import {
   FilePlus2,
   ClipboardCheck,
   BarChart3,
+  Settings,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
@@ -211,7 +212,19 @@ export function AppShell({
                 </p>
               </div>
             </div>
-            <div className="pt-1.5 border-t border-slate-200">
+            <div className="pt-1.5 border-t border-slate-200 space-y-1">
+              <Link
+                href="/settings"
+                onClick={() => setMobileOpen(false)}
+                className={`w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded text-xs font-medium transition-colors ${
+                  pathname === "/settings"
+                    ? "bg-[#0F172A] text-white font-semibold"
+                    : "text-slate-700 hover:bg-slate-200/70"
+                }`}
+              >
+                <Settings className="w-3.5 h-3.5" />
+                <span>UPI &amp; Brand Settings</span>
+              </Link>
               <button
                 type="button"
                 disabled={signingOut}

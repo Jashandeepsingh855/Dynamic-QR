@@ -180,6 +180,28 @@ export const EMPTY_BILLING_PROFILE: BillingProfile = {
   ],
 };
 
+export function mergeBillingProfile(
+  base: BillingProfile,
+  snapshot?: Partial<BillingProfile> | null
+): BillingProfile {
+  if (!snapshot) return base;
+  return {
+    ...base,
+    ...snapshot,
+    brand_name: base.brand_name.trim() || snapshot.brand_name || "",
+    tagline: snapshot.tagline?.trim() || base.tagline || "",
+    logo_url: snapshot.logo_url || base.logo_url || null,
+    accent_color: snapshot.accent_color || base.accent_color || "#D4F408",
+    contact_email: snapshot.contact_email?.trim() || base.contact_email || "",
+    phone: snapshot.phone?.trim() || base.phone || "",
+    website: snapshot.website?.trim() || base.website || "",
+    upi_id: base.upi_id.trim() || snapshot.upi_id || "",
+    bank_name: snapshot.bank_name?.trim() || base.bank_name || "",
+    account_number: snapshot.account_number?.trim() || base.account_number || "",
+    ifsc: snapshot.ifsc?.trim() || base.ifsc || "",
+  };
+}
+
 export function generateInvoiceNumber(): string {
   const yyyy = new Date().getFullYear();
   const suffix = String(Date.now()).slice(-3);

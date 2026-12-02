@@ -33,6 +33,7 @@ import {
   formatInr,
   generateInvoiceNumber,
   inferServiceCategory,
+  mergeBillingProfile,
   type BillingProfile,
   type InvoiceDocType,
   type InvoiceItemInput,
@@ -112,12 +113,9 @@ export function InvoiceStudioClient({
               ? invRes.invoice.items
               : createEmptyInvoice(profRes.profile, initialInvoiceNumber).items!
           );
-          if (invRes.invoice.brand_snapshot?.brand_name) {
-            setProfile({
-              ...profRes.profile,
-              ...invRes.invoice.brand_snapshot,
-            });
-          }
+          setProfile(
+            mergeBillingProfile(profRes.profile, invRes.invoice.brand_snapshot)
+          );
           setStorageMode(invRes.source);
         }
       } else {

@@ -24,6 +24,7 @@ import {
   QrCode,
   Wallet,
   Download,
+  Settings,
 } from "lucide-react";
 import {
   DELIVERY_STATUS_LABELS,
@@ -37,6 +38,7 @@ import {
   computeServicePendingSummary,
   formatInr,
   formatInvoiceDate,
+  mergeBillingProfile,
   type BillingProfile,
   type DeliveryStatus,
   type InvoiceRecord,
@@ -274,13 +276,7 @@ export function BillsListClient({
   }
 
   function getEffectiveProfile(inv: InvoiceRecord): BillingProfile {
-    const snap = inv.brand_snapshot;
-    return {
-      ...brandProfile,
-      ...(snap ?? {}),
-      brand_name: brandProfile.brand_name.trim() || snap?.brand_name || "",
-      upi_id: brandProfile.upi_id.trim() || snap?.upi_id || "",
-    };
+    return mergeBillingProfile(brandProfile, inv.brand_snapshot);
   }
 
   async function handleCopyWhatsApp(inv: InvoiceRecord) {
@@ -416,6 +412,18 @@ export function BillsListClient({
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             {mode === "tracker" && (
               <>
+                <Link
+                  href="/settings"
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-all"
+                  title="Configure default UPI ID and brand payment details"
+                >
+                  <Settings className="w-4 h-4" />
+                  <span>
+                    {brandProfile.upi_id
+                      ? `UPI: ${brandProfile.upi_id}`
+                      : "Setup Default UPI"}
+                  </span>
+                </Link>
                 <Link
                   href="/tracker/sales"
                   className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-all"

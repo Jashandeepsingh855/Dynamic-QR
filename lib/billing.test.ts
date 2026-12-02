@@ -12,6 +12,8 @@ import {
   formatInvoiceDate,
   createEmptyInvoice,
   inferServiceCategory,
+  mergeBillingProfile,
+  EMPTY_BILLING_PROFILE,
 } from "./billing.ts";
 
 test("computeLineTotal multiplies quantity and rate safely", () => {
@@ -148,6 +150,13 @@ test("inferServiceCategory detects service types from plain descriptions", () =>
   assert.equal(inferServiceCategory("Restaurant Website & Menu"), "web_menu");
   assert.equal(inferServiceCategory("NFC Google Review Standee"), "qr_nfc");
   assert.equal(inferServiceCategory("Custom Consultation", "other"), "other");
+});
+
+test("mergeBillingProfile keeps saved default upi_id when invoice snapshot has none", () => {
+  const saved = { ...EMPTY_BILLING_PROFILE, brand_name: "Studio Alpha", upi_id: "alpha@okaxis" };
+  const merged = mergeBillingProfile(saved, { ...EMPTY_BILLING_PROFILE, brand_name: "Legacy", upi_id: "" });
+  assert.equal(merged.upi_id, "alpha@okaxis");
+  assert.equal(merged.brand_name, "Studio Alpha");
 });
 
 test("formatInr and formatInvoiceDate format cleanly", () => {
