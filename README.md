@@ -47,6 +47,7 @@ Open `http://localhost:3000/login` and click **Create Reseller Account** to regi
 3. Under **Environment Variables**, add:
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - *(Optional)* `NEXT_PUBLIC_SITE_URL` — set to your canonical production domain (e.g., `https://tap.youragency.com`) so QR codes never encode a preview deployment URL.
 4. Click **Deploy**.
 5. **Disable Vercel Authentication (Required for Public QR/NFC Scans):**
    - In your Vercel project, go to **Settings → Deployment Protection**.

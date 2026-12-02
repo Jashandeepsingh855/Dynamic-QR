@@ -1,12 +1,25 @@
 "use client";
 
-export interface QrExportOptions {
+import type { Options } from "qr-code-styling";
+import type { QrColorMode, QrCornerStyle, QrDotStyle, QrLogoBadgeShape } from "./types";
+
+export interface QrStyleConfig {
   url: string;
   qrColor: string;
+  colorMode?: QrColorMode;
+  gradientColor?: string;
+  dotStyle?: QrDotStyle;
+  cornerStyle?: QrCornerStyle;
   logoUrl?: string | null;
+  logoBadgeShape?: QrLogoBadgeShape;
+}
+
+export interface QrExportOptions extends QrStyleConfig {
   labelText?: string | null;
   slug: string;
 }
+
+const badgeCache = new Map<string, string>();
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -36,44 +49,168 @@ function drawRoundedRect(
 }
 
 /**
- * Renders a crisp 1000x1200px print-ready PNG combining the High-ECC QR code,
- * a centered white padded logo badge (max 22% of QR width), and the bottom label.
+ * Renders the logo inside a clean white circular or rounded badge with padding
+ * so dark/square logos never look cramped inside the QR center.
+ */
+export async function createBadgedLogoDataUrl(
+  logoUrl: string,
+  shape: QrLogoBadgeShape = "rounded"
+): Promise<string> {
+  const key = `${shape}:${logoUrl}`;
+  const cached = badgeCache.get(key);
+  if (cached) return cached;
+
+  try {
+    const img = await loadImage(logoUrl);
+    const size = 256;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return logoUrl;
+
+    const inset = 8;
+    const badgeSize = size - inset * 2;
+    const radius = shape === "circle" ? badgeSize / 2 : 44;
+
+    ctx.fillStyle = "#FFFFFF";
+    drawRoundedRect(ctx, inset, inset, badgeSize, badgeSize, radius);
+    ctx.fill();
+
+    ctx.strokeStyle = "#E2E8F0";
+    ctx.lineWidth = 4;
+    drawRoundedRect(ctx, inset, inset, badgeSize, badgeSize, radius);
+    ctx.stroke();
+
+    ctx.save();
+    drawRoundedRect(ctx, inset + 4, inset + 4, badgeSize - 8, badgeSize - 8, Math.max(0, radius - 4));
+    ctx.clip();
+
+    const padding = shape === "circle" ? 38 : 30;
+    const maxDraw = badgeSize - padding * 2;
+    const naturalW = img.naturalWidth || img.width || maxDraw;
+    const naturalH = img.naturalHeight || img.height || maxDraw;
+    const scale = Math.min(maxDraw / naturalW, maxDraw / naturalH);
+    const drawW = naturalW * scale;
+    const drawH = naturalH * scale;
+    const drawX = (size - drawW) / 2;
+    const drawY = (size - drawH) / 2;
+
+    ctx.drawImage(img, drawX, drawY, drawW, drawH);
+    ctx.restore();
+
+    const dataUrl = canvas.toDataURL("image/png");
+    badgeCache.set(key, dataUrl);
+    return dataUrl;
+  } catch {
+    return logoUrl;
+  }
+}
+
+export function buildQrStylingOptions({
+  url,
+  qrColor,
+  colorMode = "solid",
+  gradientColor = "#2563EB",
+  dotStyle = "rounded",
+  cornerStyle = "extra-rounded",
+  size,
+  type,
+  margin,
+  embeddedLogo,
+}: QrStyleConfig & {
+  size: number;
+  type: "svg" | "canvas";
+  margin: number;
+  embeddedLogo?: string | null;
+}): Options {
+  const primary = qrColor || "#0F172A";
+  const secondary = gradientColor || "#2563EB";
+  const useGradient = colorMode === "gradient";
+
+  const gradient = useGradient
+    ? {
+        type: "linear" as const,
+        rotation: Math.PI / 4,
+        colorStops: [
+          { offset: 0, color: primary },
+          { offset: 1, color: secondary },
+        ],
+      }
+    : undefined;
+
+  return {
+    width: size,
+    height: size,
+    type,
+    data: url || "https://tapreview.app",
+    margin,
+    qrOptions: {
+      errorCorrectionLevel: "H",
+    },
+    image: embeddedLogo || undefined,
+    imageOptions: {
+      hideBackgroundDots: true,
+      imageSize: 0.26,
+      margin: size < 300 ? 4 : 10,
+      crossOrigin: "anonymous",
+    },
+    dotsOptions: {
+      type: dotStyle,
+      color: useGradient ? undefined : primary,
+      gradient,
+    },
+    cornersSquareOptions: {
+      type: cornerStyle,
+      color: primary,
+    },
+    cornersDotOptions: {
+      type: cornerStyle === "square" ? "square" : "dot",
+      color: useGradient ? secondary : primary,
+    },
+    backgroundOptions: {
+      color: "#FFFFFF",
+    },
+  };
+}
+
+/**
+ * Exports a crisp 1000x1200px print-ready PNG using qr-code-styling (ECC H),
+ * hideBackgroundDots: true, badged center logo, and bottom business label.
  */
 export async function downloadPrintReadyQrPng({
   url,
   qrColor,
+  colorMode = "solid",
+  gradientColor = "#2563EB",
+  dotStyle = "rounded",
+  cornerStyle = "extra-rounded",
   logoUrl,
+  logoBadgeShape = "rounded",
   labelText,
   slug,
 }: QrExportOptions): Promise<void> {
   const { default: QRCodeStyling } = await import("qr-code-styling");
 
+  const embeddedLogo = logoUrl
+    ? await createBadgedLogoDataUrl(logoUrl, logoBadgeShape)
+    : null;
+
   const qrSize = 840;
-  const qr = new QRCodeStyling({
-    width: qrSize,
-    height: qrSize,
-    type: "canvas",
-    data: url,
-    margin: 12,
-    qrOptions: {
-      errorCorrectionLevel: "H",
-    },
-    dotsOptions: {
-      color: qrColor || "#0F172A",
-      type: "rounded",
-    },
-    cornersSquareOptions: {
-      color: qrColor || "#0F172A",
-      type: "extra-rounded",
-    },
-    cornersDotOptions: {
-      color: qrColor || "#0F172A",
-      type: "dot",
-    },
-    backgroundOptions: {
-      color: "#FFFFFF",
-    },
-  });
+  const qr = new QRCodeStyling(
+    buildQrStylingOptions({
+      url,
+      qrColor,
+      colorMode,
+      gradientColor,
+      dotStyle,
+      cornerStyle,
+      size: qrSize,
+      type: "canvas",
+      margin: 12,
+      embeddedLogo,
+    })
+  );
 
   const rawBlob = await qr.getRawData("png");
   if (!rawBlob) {
@@ -81,7 +218,9 @@ export async function downloadPrintReadyQrPng({
   }
 
   const blob =
-    rawBlob instanceof Blob ? rawBlob : new Blob([new Uint8Array(rawBlob)], { type: "image/png" });
+    rawBlob instanceof Blob
+      ? rawBlob
+      : new Blob([new Uint8Array(rawBlob)], { type: "image/png" });
   const qrObjectUrl = URL.createObjectURL(blob);
 
   try {
@@ -107,45 +246,6 @@ export async function downloadPrintReadyQrPng({
     const qrX = (canvas.width - qrSize) / 2;
     const qrY = 64;
     ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
-
-    // Draw centered logo inside a white padded badge (max 22% of QR width)
-    if (logoUrl) {
-      try {
-        const logoImg = await loadImage(logoUrl);
-        const badgeSize = Math.floor(qrSize * 0.21); // 176px <= 22% of 840px
-        const badgeX = qrX + (qrSize - badgeSize) / 2;
-        const badgeY = qrY + (qrSize - badgeSize) / 2;
-
-        ctx.save();
-        ctx.fillStyle = "#FFFFFF";
-        ctx.shadowColor = "rgba(15, 23, 42, 0.12)";
-        ctx.shadowBlur = 14;
-        ctx.shadowOffsetY = 4;
-        drawRoundedRect(ctx, badgeX, badgeY, badgeSize, badgeSize, 28);
-        ctx.fill();
-        ctx.restore();
-
-        ctx.strokeStyle = "#E2E8F0";
-        ctx.lineWidth = 3;
-        drawRoundedRect(ctx, badgeX, badgeY, badgeSize, badgeSize, 28);
-        ctx.stroke();
-
-        const padding = 20;
-        const maxLogoSize = badgeSize - padding * 2;
-        const scale = Math.min(
-          maxLogoSize / (logoImg.width || maxLogoSize),
-          maxLogoSize / (logoImg.height || maxLogoSize)
-        );
-        const drawW = (logoImg.width || maxLogoSize) * scale;
-        const drawH = (logoImg.height || maxLogoSize) * scale;
-        const drawX = badgeX + (badgeSize - drawW) / 2;
-        const drawY = badgeY + (badgeSize - drawH) / 2;
-
-        ctx.drawImage(logoImg, drawX, drawY, drawW, drawH);
-      } catch {
-        // Skip logo overlay if remote image fails CORS so QR export still succeeds.
-      }
-    }
 
     // Bottom business label printed neatly underneath
     const finalLabel = (labelText || "").trim();

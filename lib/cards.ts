@@ -56,6 +56,44 @@ export function isValidHexColor(hex: string): boolean {
   return /^#[0-9A-Fa-f]{6}$/.test(hex.trim());
 }
 
+/** Detect Vercel preview deployment URLs so QR codes never encode ephemeral preview links. */
+export function isPreviewDeploymentHost(originOrHost: string): boolean {
+  const host = originOrHost
+    .replace(/^https?:\/\//i, "")
+    .split("/")[0]
+    .toLowerCase();
+  if (!host.endsWith(".vercel.app")) return false;
+  return /-git-/.test(host) || /-[a-z0-9]{9}-[a-z0-9-]+s-projects\.vercel\.app$/.test(host);
+}
+
+/**
+ * Resolve the canonical public origin for QR codes:
+ * 1) Explicit NEXT_PUBLIC_SITE_URL
+ * 2) Vercel's clean production URL (NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL)
+ * 3) Runtime browser origin (e.g. localhost:3000 or custom domain)
+ */
+export function resolveCanonicalOrigin(
+  runtimeOrigin?: string,
+  envSiteUrl = process.env.NEXT_PUBLIC_SITE_URL,
+  envVercelProdUrl = process.env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL
+): string {
+  const explicit = envSiteUrl?.trim().replace(/\/+$/, "");
+  if (explicit && isSafeHttpUrl(explicit)) {
+    return explicit;
+  }
+
+  const vercelProd = envVercelProdUrl?.trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "");
+  if (vercelProd) {
+    return `https://${vercelProd}`;
+  }
+
+  if (runtimeOrigin && isSafeHttpUrl(runtimeOrigin)) {
+    return runtimeOrigin.replace(/\/+$/, "");
+  }
+
+  return "https://tapreview.app";
+}
+
 export function computeDashboardStats(cards: Card[]) {
   const totalCards = cards.length;
   const totalScans = cards.reduce((sum, c) => sum + (c.scan_count || 0), 0);

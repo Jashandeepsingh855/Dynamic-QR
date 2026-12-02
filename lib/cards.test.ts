@@ -6,6 +6,8 @@ import {
   isSafeHttpUrl,
   normalizeDestinationUrl,
   isValidHexColor,
+  isPreviewDeploymentHost,
+  resolveCanonicalOrigin,
   computeDashboardStats,
 } from "./cards.ts";
 import type { Card } from "./types.ts";
@@ -36,6 +38,22 @@ test("URL validation rejects javascript: and accepts https:", () => {
 test("isValidHexColor validates 6-digit hex codes", () => {
   assert.equal(isValidHexColor("#0F172A"), true);
   assert.equal(isValidHexColor("#fff"), false);
+});
+
+test("resolveCanonicalOrigin prefers explicit site URL and production Vercel URL over preview origin", () => {
+  assert.equal(
+    resolveCanonicalOrigin("https://dynamic-qr-git-main-team.vercel.app", "https://tap.mybrand.com/", "dynamic-qr.vercel.app"),
+    "https://tap.mybrand.com"
+  );
+  assert.equal(
+    resolveCanonicalOrigin("https://dynamic-qr-git-main-team.vercel.app", undefined, "dynamic-qr.vercel.app"),
+    "https://dynamic-qr.vercel.app"
+  );
+  assert.equal(
+    isPreviewDeploymentHost("https://dynamic-qr-git-main-team.vercel.app"),
+    true
+  );
+  assert.equal(isPreviewDeploymentHost("https://dynamic-qr.vercel.app"), false);
 });
 
 test("computeDashboardStats aggregates totals and top performer", () => {

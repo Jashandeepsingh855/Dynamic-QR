@@ -24,11 +24,36 @@ export interface CardFormInput {
   qr_label: string;
 }
 
+export type QrDotStyle = "rounded" | "dots" | "classy-rounded" | "square";
+export type QrCornerStyle = "extra-rounded" | "dot" | "square";
+export type QrColorMode = "solid" | "gradient";
+export type QrLogoBadgeShape = "rounded" | "circle";
+
+export const QR_DOT_STYLES: { id: QrDotStyle; label: string }[] = [
+  { id: "rounded", label: "Rounded" },
+  { id: "dots", label: "Dots" },
+  { id: "classy-rounded", label: "Classy" },
+  { id: "square", label: "Square" },
+];
+
+export const QR_CORNER_STYLES: { id: QrCornerStyle; label: string }[] = [
+  { id: "extra-rounded", label: "Extra Rounded" },
+  { id: "dot", label: "Dot" },
+  { id: "square", label: "Square" },
+];
+
 export const QR_COLOR_SWATCHES = [
   { name: "Obsidian Slate", hex: "#0F172A" },
   { name: "Royal Blue", hex: "#1E3A8A" },
   { name: "Deep Emerald", hex: "#065F46" },
   { name: "Warm Bronze", hex: "#7C2D12" },
+] as const;
+
+export const QR_GRADIENT_PRESETS = [
+  { name: "Obsidian → Blue", start: "#0F172A", end: "#2563EB" },
+  { name: "Indigo → Cyan", start: "#1E1B4B", end: "#0369A1" },
+  { name: "Pine → Emerald", start: "#064E3B", end: "#059669" },
+  { name: "Bronze → Amber", start: "#431407", end: "#B45309" },
 ] as const;
 
 export const RESERVED_SLUGS = new Set([

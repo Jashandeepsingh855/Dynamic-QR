@@ -16,10 +16,20 @@ import {
   RotateCcw,
   QrCode,
 } from "lucide-react";
-import { QR_COLOR_SWATCHES } from "@/lib/types";
+import {
+  QR_COLOR_SWATCHES,
+  QR_CORNER_STYLES,
+  QR_DOT_STYLES,
+  QR_GRADIENT_PRESETS,
+  type QrColorMode,
+  type QrCornerStyle,
+  type QrDotStyle,
+  type QrLogoBadgeShape,
+} from "@/lib/types";
 import {
   RESERVED_SLUGS,
   generateCardSlug,
+  isPreviewDeploymentHost,
   isValidHexColor,
   normalizeDestinationUrl,
   sanitizeSlug,
@@ -51,6 +61,12 @@ export function CardCreatorClient({
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [qrColor, setQrColor] = useState("#0F172A");
   const [hexInput, setHexInput] = useState("#0F172A");
+  const [colorMode, setColorMode] = useState<QrColorMode>("solid");
+  const [gradientColor, setGradientColor] = useState("#2563EB");
+  const [gradientHexInput, setGradientHexInput] = useState("#2563EB");
+  const [dotStyle, setDotStyle] = useState<QrDotStyle>("rounded");
+  const [cornerStyle, setCornerStyle] = useState<QrCornerStyle>("extra-rounded");
+  const [logoBadgeShape, setLogoBadgeShape] = useState<QrLogoBadgeShape>("rounded");
   const [qrLabel, setQrLabel] = useState("");
   const [labelManuallyEdited, setLabelManuallyEdited] = useState(false);
 
@@ -58,6 +74,7 @@ export function CardCreatorClient({
   const [downloading, setDownloading] = useState(false);
   const [qrMode, setQrMode] = useState<"dynamic" | "direct">("dynamic");
   const origin = useOrigin();
+  const isPreviewHost = isPreviewDeploymentHost(origin);
 
   const displayHost = origin.replace(/^https?:\/\//, "");
   const cleanSlug = sanitizeSlug(slug) || "your-slug";
@@ -105,6 +122,12 @@ export function CardCreatorClient({
     setLogoUrl(null);
     setQrColor("#0F172A");
     setHexInput("#0F172A");
+    setColorMode("solid");
+    setGradientColor("#2563EB");
+    setGradientHexInput("#2563EB");
+    setDotStyle("rounded");
+    setCornerStyle("extra-rounded");
+    setLogoBadgeShape("rounded");
     setQrLabel("");
     setLabelManuallyEdited(false);
   }
@@ -193,7 +216,12 @@ export function CardCreatorClient({
       await downloadPrintReadyQrPng({
         url: qrEncodedUrl,
         qrColor,
+        colorMode,
+        gradientColor,
+        dotStyle,
+        cornerStyle,
         logoUrl,
+        logoBadgeShape,
         labelText: effectiveLabel,
         slug: cleanSlug,
       });
@@ -330,6 +358,14 @@ export function CardCreatorClient({
                     Vercel with Deployment Protection disabled for phone scans.
                   </p>
                 )}
+                {isPreviewHost && (
+                  <p className="text-[11px] text-amber-700">
+                    Preview deployment detected. Set{" "}
+                    <code className="font-mono">NEXT_PUBLIC_SITE_URL</code> or
+                    open your production domain so QR codes never encode a
+                    preview URL.
+                  </p>
+                )}
               </div>
 
               {/* Destination URL */}
@@ -436,10 +472,28 @@ export function CardCreatorClient({
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-slate-800">
-                  Upload Business Logo (Centered Badge)
-                </label>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-semibold text-slate-800">
+                    Upload Business Logo (Centered Badge)
+                  </label>
+                  <div className="inline-flex rounded-lg bg-slate-100 border border-slate-200 p-0.5">
+                    {(["rounded", "circle"] as const).map((shape) => (
+                      <button
+                        key={shape}
+                        type="button"
+                        onClick={() => setLogoBadgeShape(shape)}
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-semibold capitalize transition-all ${
+                          logoBadgeShape === shape
+                            ? "bg-white text-slate-900 shadow-xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        {shape}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <LogoUploader
                   value={logoUrl}
                   onChange={setLogoUrl}
@@ -447,57 +501,217 @@ export function CardCreatorClient({
                 />
               </div>
 
-              {/* QR Dot Color Swatches & Hex Picker */}
-              <div className="space-y-2">
-                <label className="block text-xs font-semibold text-slate-800">
-                  QR Dot Color
-                </label>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  {QR_COLOR_SWATCHES.map((swatch) => {
-                    const selected =
-                      qrColor.toLowerCase() === swatch.hex.toLowerCase();
-                    return (
+              {/* Dot & Corner Eye Styles */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-slate-800">
+                    QR Dot Style
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {QR_DOT_STYLES.map((style) => (
                       <button
-                        key={swatch.hex}
+                        key={style.id}
                         type="button"
-                        onClick={() => handleColorSelect(swatch.hex)}
-                        className={`flex items-center gap-2 px-3 py-2 rounded-lg bg-white text-xs font-semibold transition-all ${
-                          selected
-                            ? "border-2 border-[#2563EB] text-slate-900 shadow-xs"
-                            : "border border-slate-200 text-slate-600 hover:border-slate-400"
+                        onClick={() => setDotStyle(style.id)}
+                        className={`px-3 py-2 rounded-lg text-xs font-semibold transition-all ${
+                          dotStyle === style.id
+                            ? "bg-white border-2 border-[#2563EB] text-slate-900 shadow-xs"
+                            : "bg-slate-50 border border-slate-200 text-slate-600 hover:border-slate-400"
                         }`}
                       >
-                        <span
-                          className="w-4 h-4 rounded-full"
-                          style={{ backgroundColor: swatch.hex }}
-                        />
-                        <span>{swatch.name}</span>
+                        {style.label}
                       </button>
-                    );
-                  })}
-
-                  <div className="flex items-center gap-2 ml-auto">
-                    <input
-                      type="color"
-                      aria-label="Pick custom QR color"
-                      value={isValidHexColor(qrColor) ? qrColor : "#0F172A"}
-                      onChange={(e) => handleColorSelect(e.target.value)}
-                      className="w-9 h-9 rounded-lg border border-slate-300 cursor-pointer bg-white p-0.5"
-                    />
-                    <input
-                      type="text"
-                      maxLength={7}
-                      aria-label="Custom hex color code"
-                      value={hexInput}
-                      onChange={(e) => {
-                        const val = e.target.value.toUpperCase();
-                        setHexInput(val);
-                        if (isValidHexColor(val)) setQrColor(val);
-                      }}
-                      className="w-24 px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-300 font-mono text-xs text-slate-900 uppercase font-bold text-center focus:bg-white focus:border-[#2563EB] focus:outline-none"
-                    />
+                    ))}
                   </div>
                 </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-slate-800">
+                    Corner Eye Style
+                  </label>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {QR_CORNER_STYLES.map((style) => (
+                      <button
+                        key={style.id}
+                        type="button"
+                        onClick={() => setCornerStyle(style.id)}
+                        className={`px-2 py-2 rounded-lg text-xs font-semibold transition-all ${
+                          cornerStyle === style.id
+                            ? "bg-white border-2 border-[#2563EB] text-slate-900 shadow-xs"
+                            : "bg-slate-50 border border-slate-200 text-slate-600 hover:border-slate-400"
+                        }`}
+                      >
+                        {style.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* QR Dot Color Swatches, Gradient & Hex Picker */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-semibold text-slate-800">
+                    QR Dot Color
+                  </label>
+                  <div className="inline-flex rounded-lg bg-slate-100 border border-slate-200 p-0.5">
+                    {(["solid", "gradient"] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => setColorMode(mode)}
+                        className={`px-2.5 py-0.5 rounded-md text-[11px] font-semibold capitalize transition-all ${
+                          colorMode === mode
+                            ? "bg-white text-slate-900 shadow-xs"
+                            : "text-slate-600 hover:text-slate-900"
+                        }`}
+                      >
+                        {mode}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {colorMode === "solid" ? (
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {QR_COLOR_SWATCHES.map((swatch) => {
+                      const selected =
+                        qrColor.toLowerCase() === swatch.hex.toLowerCase();
+                      return (
+                        <button
+                          key={swatch.hex}
+                          type="button"
+                          onClick={() => handleColorSelect(swatch.hex)}
+                          className={`flex items-center gap-2 px-3 py-2 rounded-lg bg-white text-xs font-semibold transition-all ${
+                            selected
+                              ? "border-2 border-[#2563EB] text-slate-900 shadow-xs"
+                              : "border border-slate-200 text-slate-600 hover:border-slate-400"
+                          }`}
+                        >
+                          <span
+                            className="w-4 h-4 rounded-full"
+                            style={{ backgroundColor: swatch.hex }}
+                          />
+                          <span>{swatch.name}</span>
+                        </button>
+                      );
+                    })}
+
+                    <div className="flex items-center gap-2 ml-auto">
+                      <input
+                        type="color"
+                        aria-label="Pick custom QR color"
+                        value={isValidHexColor(qrColor) ? qrColor : "#0F172A"}
+                        onChange={(e) => handleColorSelect(e.target.value)}
+                        className="w-9 h-9 rounded-lg border border-slate-300 cursor-pointer bg-white p-0.5"
+                      />
+                      <input
+                        type="text"
+                        maxLength={7}
+                        aria-label="Custom hex color code"
+                        value={hexInput}
+                        onChange={(e) => {
+                          const val = e.target.value.toUpperCase();
+                          setHexInput(val);
+                          if (isValidHexColor(val)) setQrColor(val);
+                        }}
+                        className="w-24 px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-300 font-mono text-xs text-slate-900 uppercase font-bold text-center focus:bg-white focus:border-[#2563EB] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {QR_GRADIENT_PRESETS.map((preset) => {
+                        const selected =
+                          qrColor.toLowerCase() === preset.start.toLowerCase() &&
+                          gradientColor.toLowerCase() === preset.end.toLowerCase();
+                        return (
+                          <button
+                            key={preset.name}
+                            type="button"
+                            onClick={() => {
+                              handleColorSelect(preset.start);
+                              setGradientColor(preset.end);
+                              setGradientHexInput(preset.end);
+                            }}
+                            className={`flex items-center gap-2 px-3 py-2 rounded-lg bg-white text-xs font-semibold transition-all ${
+                              selected
+                                ? "border-2 border-[#2563EB] text-slate-900 shadow-xs"
+                                : "border border-slate-200 text-slate-600 hover:border-slate-400"
+                            }`}
+                          >
+                            <span
+                              className="w-4 h-4 rounded-full"
+                              style={{
+                                background: `linear-gradient(135deg, ${preset.start}, ${preset.end})`,
+                              }}
+                            />
+                            <span>{preset.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-4 pt-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-semibold text-slate-600">
+                          Start
+                        </span>
+                        <input
+                          type="color"
+                          aria-label="Gradient start color"
+                          value={isValidHexColor(qrColor) ? qrColor : "#0F172A"}
+                          onChange={(e) => handleColorSelect(e.target.value)}
+                          className="w-8 h-8 rounded-lg border border-slate-300 cursor-pointer bg-white p-0.5"
+                        />
+                        <input
+                          type="text"
+                          maxLength={7}
+                          value={hexInput}
+                          onChange={(e) => {
+                            const val = e.target.value.toUpperCase();
+                            setHexInput(val);
+                            if (isValidHexColor(val)) setQrColor(val);
+                          }}
+                          className="w-22 px-2 py-1.5 rounded-lg bg-slate-50 border border-slate-300 font-mono text-xs text-slate-900 uppercase font-bold text-center"
+                        />
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-semibold text-slate-600">
+                          End
+                        </span>
+                        <input
+                          type="color"
+                          aria-label="Gradient end color"
+                          value={
+                            isValidHexColor(gradientColor)
+                              ? gradientColor
+                              : "#2563EB"
+                          }
+                          onChange={(e) => {
+                            const val = e.target.value.toUpperCase();
+                            setGradientColor(val);
+                            setGradientHexInput(val);
+                          }}
+                          className="w-8 h-8 rounded-lg border border-slate-300 cursor-pointer bg-white p-0.5"
+                        />
+                        <input
+                          type="text"
+                          maxLength={7}
+                          value={gradientHexInput}
+                          onChange={(e) => {
+                            const val = e.target.value.toUpperCase();
+                            setGradientHexInput(val);
+                            if (isValidHexColor(val)) setGradientColor(val);
+                          }}
+                          className="w-22 px-2 py-1.5 rounded-lg bg-slate-50 border border-slate-300 font-mono text-xs text-slate-900 uppercase font-bold text-center"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Bottom Label Text */}
@@ -655,7 +869,12 @@ export function CardCreatorClient({
                   <QrCodePreview
                     url={qrEncodedUrl}
                     color={qrColor}
+                    colorMode={colorMode}
+                    gradientColor={gradientColor}
+                    dotStyle={dotStyle}
+                    cornerStyle={cornerStyle}
                     logoUrl={logoUrl}
+                    logoBadgeShape={logoBadgeShape}
                     size={196}
                   />
                 </div>

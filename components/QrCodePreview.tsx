@@ -2,11 +2,23 @@
 
 import { useEffect, useRef } from "react";
 import type QRCodeStyling from "qr-code-styling";
+import { buildQrStylingOptions, createBadgedLogoDataUrl } from "@/lib/qr";
+import type {
+  QrColorMode,
+  QrCornerStyle,
+  QrDotStyle,
+  QrLogoBadgeShape,
+} from "@/lib/types";
 
 interface QrCodePreviewProps {
   url: string;
   color: string;
+  colorMode?: QrColorMode;
+  gradientColor?: string;
+  dotStyle?: QrDotStyle;
+  cornerStyle?: QrCornerStyle;
   logoUrl?: string | null;
+  logoBadgeShape?: QrLogoBadgeShape;
   size?: number;
   showLogo?: boolean;
   className?: string;
@@ -24,7 +36,12 @@ function getQRCodeStyling() {
 export function QrCodePreview({
   url,
   color,
+  colorMode = "solid",
+  gradientColor = "#2563EB",
+  dotStyle = "rounded",
+  cornerStyle = "extra-rounded",
   logoUrl,
+  logoBadgeShape = "rounded",
   size = 192,
   showLogo = true,
   className = "",
@@ -40,34 +57,27 @@ export function QrCodePreview({
     const timer = setTimeout(
       () => {
         void (async () => {
-          const QRCodeStylingCtor = await getQRCodeStyling();
+          const [QRCodeStylingCtor, embeddedLogo] = await Promise.all([
+            getQRCodeStyling(),
+            showLogo && logoUrl
+              ? createBadgedLogoDataUrl(logoUrl, logoBadgeShape)
+              : Promise.resolve(null),
+          ]);
+
           if (!active || !containerRef.current) return;
 
-          const options = {
-            width: size,
-            height: size,
-            type: "svg" as const,
-            data: url || "https://tapreview.app",
+          const options = buildQrStylingOptions({
+            url,
+            qrColor: color,
+            colorMode,
+            gradientColor,
+            dotStyle,
+            cornerStyle,
+            size,
+            type: "svg",
             margin: size < 80 ? 2 : 4,
-            qrOptions: {
-              errorCorrectionLevel: "H" as const,
-            },
-            dotsOptions: {
-              color: color || "#0F172A",
-              type: "rounded" as const,
-            },
-            cornersSquareOptions: {
-              color: color || "#0F172A",
-              type: "extra-rounded" as const,
-            },
-            cornersDotOptions: {
-              color: color || "#0F172A",
-              type: "dot" as const,
-            },
-            backgroundOptions: {
-              color: "#FFFFFF",
-            },
-          };
+            embeddedLogo,
+          });
 
           if (!qrRef.current) {
             qrRef.current = new QRCodeStylingCtor(options);
@@ -85,7 +95,18 @@ export function QrCodePreview({
       active = false;
       clearTimeout(timer);
     };
-  }, [url, color, size]);
+  }, [
+    url,
+    color,
+    colorMode,
+    gradientColor,
+    dotStyle,
+    cornerStyle,
+    logoUrl,
+    logoBadgeShape,
+    size,
+    showLogo,
+  ]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -104,22 +125,6 @@ export function QrCodePreview({
         ref={containerRef}
         className="w-full h-full [&>svg]:w-full [&>svg]:h-full"
       />
-      {showLogo && logoUrl && (
-        <div
-          className="absolute flex items-center justify-center rounded-xl bg-white border border-slate-200 shadow-sm p-1.5 pointer-events-none"
-          style={{
-            width: Math.floor(size * 0.21),
-            height: Math.floor(size * 0.21),
-          }}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={logoUrl}
-            alt="Business logo"
-            className="w-full h-full object-contain rounded-lg"
-          />
-        </div>
-      )}
     </div>
   );
 }
