@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient, isSupabaseServerConfigured } from "@/lib/supabase/server";
+import { generateInvoiceNumber } from "@/lib/billing";
 import { InvoiceStudioClient } from "@/components/InvoiceStudioClient";
 
 export default async function NewInvoicePage({
@@ -20,6 +21,7 @@ export default async function NewInvoicePage({
   }
 
   const { id } = await searchParams;
+  const initialInvoiceNumber = generateInvoiceNumber();
 
   // Read-only lookup of existing card slugs for optional linking (no schema coupling)
   const { data: cards } = await supabase
@@ -37,6 +39,7 @@ export default async function NewInvoicePage({
           : "reseller@tapreview.app"
       }
       editId={id}
+      initialInvoiceNumber={initialInvoiceNumber}
       cardSlugs={
         (cards as { slug: string; business_name: string }[] | null) ?? []
       }

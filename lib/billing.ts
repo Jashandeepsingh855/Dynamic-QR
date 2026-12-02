@@ -145,18 +145,24 @@ export const EMPTY_BILLING_PROFILE: BillingProfile = {
   ],
 };
 
+export function generateInvoiceNumber(): string {
+  const yyyy = new Date().getFullYear();
+  const suffix = String(Date.now()).slice(-3);
+  return `INV-${yyyy}-${suffix}`;
+}
+
 export function createEmptyInvoice(
-  defaultProfile?: BillingProfile
+  defaultProfile?: BillingProfile,
+  invoiceNumber = "INV-2026-101"
 ): InvoiceRecord {
   const today = new Date();
   const due = new Date(today.getTime() + 7 * 86400_000);
   const yyyy = today.getFullYear();
   const mm = String(today.getMonth() + 1).padStart(2, "0");
   const dd = String(today.getDate()).padStart(2, "0");
-  const seq = String(Math.floor(100 + Math.random() * 900));
 
   return {
-    invoice_number: `INV-${yyyy}-${seq}`,
+    invoice_number: invoiceNumber,
     doc_type: "INVOICE",
     issue_date: `${yyyy}-${mm}-${dd}`,
     due_date: due.toISOString().slice(0, 10),

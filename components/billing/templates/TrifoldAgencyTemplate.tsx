@@ -68,7 +68,7 @@ function BrandLockup({
       )}
       <div className="min-w-0">
         <div
-          className={`font-heading text-base font-bold leading-none tracking-tight flex items-center gap-0.5 truncate ${
+          className={`font-heading text-[15px] font-bold leading-none tracking-tight flex items-center gap-0.5 truncate ${
             dark ? "text-white" : "text-slate-900"
           }`}
         >
@@ -76,7 +76,7 @@ function BrandLockup({
           <span style={{ color: accentColor }}>/</span>
         </div>
         <p
-          className={`text-[8px] font-semibold uppercase tracking-[0.22em] mt-1 truncate ${
+          className={`text-[8px] font-semibold uppercase tracking-[0.2em] mt-1 truncate ${
             dark ? "text-slate-400" : "text-slate-500"
           }`}
         >
@@ -110,22 +110,20 @@ export function TrifoldAgencyTemplate({
   return (
     <div
       id="invoice-print-sheet"
-      className="w-full min-w-[960px] max-w-[1180px] mx-auto bg-white shadow-xl rounded-xl overflow-hidden border border-slate-200 grid grid-cols-12 print:shadow-none print:border-0 print:rounded-none print:max-w-none print:min-w-0 print:w-full"
+      className="w-full min-w-[900px] bg-white shadow-lg rounded-xl overflow-hidden border border-slate-200 grid grid-cols-12 print:shadow-none print:border-0 print:rounded-none print:min-w-0 print:w-full"
     >
       {/* PANEL 1: LEFT COVER (3 cols) */}
-      <section className="col-span-3 bg-[#171A20] text-white p-6 flex flex-col justify-between relative overflow-hidden min-h-[680px]">
-        {/* Subtle technical grid */}
+      <section className="col-span-3 bg-[#171A20] text-white p-5 flex flex-col justify-between relative overflow-hidden">
         <div
-          className="absolute inset-0 opacity-[0.07] pointer-events-none"
+          className="absolute inset-0 opacity-[0.06] pointer-events-none"
           style={{
             backgroundImage:
               "linear-gradient(to right, #fff 1px, transparent 1px), linear-gradient(to bottom, #fff 1px, transparent 1px)",
             backgroundSize: "24px 24px",
           }}
         />
-        {/* Decorative accent circle */}
         <div
-          className="absolute -right-10 bottom-28 w-36 h-36 rounded-full opacity-90 pointer-events-none"
+          className="absolute -right-12 bottom-24 w-32 h-32 rounded-full opacity-90 pointer-events-none"
           style={{ backgroundColor: accent }}
         />
 
@@ -146,9 +144,9 @@ export function TrifoldAgencyTemplate({
         </div>
 
         {/* Hero Title */}
-        <div className="relative z-10 my-auto py-8 space-y-4">
+        <div className="relative z-10 py-6 space-y-4">
           <div className="space-y-1">
-            <h2 className="font-heading text-3xl font-bold leading-[1.05] tracking-tight text-white">
+            <h2 className="font-heading text-[28px] font-bold leading-[1.06] tracking-tight text-white">
               Project
               <span className="block italic" style={{ color: accent }}>
                 {docLabel}
@@ -159,16 +157,15 @@ export function TrifoldAgencyTemplate({
               style={{ backgroundColor: accent }}
             />
           </div>
-          <p className="text-xs text-slate-300 leading-relaxed max-w-[190px]">
+          <p className="text-xs text-slate-300 leading-relaxed">
             {invoice.project_title.trim()
               ? `Prepared for ${invoice.project_title.trim()}.`
               : "A detailed billing summary for your project."}
           </p>
 
-          {/* Studio card accent visual */}
-          <div className="mt-6 rounded-xl border border-white/15 bg-white/5 backdrop-blur-xs p-3.5 flex items-center gap-3">
+          <div className="rounded-xl border border-white/15 bg-[#22262F] p-3 flex items-center gap-2.5">
             <div
-              className="w-9 h-9 rounded-lg flex items-center justify-center text-slate-950 shrink-0"
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-950 shrink-0"
               style={{ backgroundColor: accent }}
             >
               <Clapperboard className="w-4 h-4" />
@@ -199,10 +196,10 @@ export function TrifoldAgencyTemplate({
       </section>
 
       {/* PANEL 2: CENTER INVOICE SHEET (6 cols) */}
-      <section className="col-span-6 bg-[#F7F7F5] text-slate-900 p-7 flex flex-col justify-between border-x border-slate-200/80">
-        <div className="space-y-5">
+      <section className="col-span-6 bg-[#F7F7F5] text-slate-900 p-6 flex flex-col justify-between border-x border-slate-200/80">
+        <div className="space-y-4">
           {/* Header */}
-          <div className="flex items-start justify-between gap-4 pb-4 border-b border-slate-200">
+          <div className="flex items-center justify-between gap-4 pb-3.5 border-b border-slate-200">
             <BrandLockup
               brandName={profile.brand_name}
               tagline={profile.tagline}
@@ -210,11 +207,11 @@ export function TrifoldAgencyTemplate({
               accentColor={accent}
             />
             <div className="text-right shrink-0">
-              <p className="font-heading text-lg font-bold tracking-[0.18em] text-slate-900 uppercase">
+              <p className="font-heading text-base font-bold tracking-[0.18em] text-slate-900 uppercase leading-none">
                 {invoice.doc_type}
               </p>
               <span
-                className="inline-block mt-1 px-2.5 py-0.5 rounded font-mono text-[11px] font-bold text-slate-950"
+                className="inline-block mt-1.5 px-2.5 py-0.5 rounded font-mono text-[10px] font-bold text-slate-950"
                 style={{ backgroundColor: accent }}
               >
                 # {invoice.invoice_number || "DRAFT"}
@@ -224,14 +221,14 @@ export function TrifoldAgencyTemplate({
 
           {/* Client & Invoice Dates */}
           <div className="grid grid-cols-12 gap-4 items-start">
-            <div className="col-span-6 space-y-1.5">
+            <div className="col-span-6 space-y-1">
               <span
                 className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold text-slate-950"
                 style={{ backgroundColor: accent }}
               >
                 Billed To
               </span>
-              <p className="font-heading text-sm font-bold text-slate-900">
+              <p className="font-heading text-sm font-bold text-slate-900 pt-0.5">
                 {invoice.client_name.trim() || "Client Name"}
               </p>
               <div className="text-[11px] text-slate-600 space-y-0.5 leading-snug">
@@ -285,9 +282,9 @@ export function TrifoldAgencyTemplate({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-[#23272F] text-white text-[10px] font-semibold">
-                  <th className="py-2 px-2.5 rounded-l-md w-9">#</th>
+                  <th className="py-2 px-2.5 rounded-l-md w-8">#</th>
                   <th className="py-2 px-2.5">Description</th>
-                  <th className="py-2 px-2 text-center w-12">Qty</th>
+                  <th className="py-2 px-2 text-center w-10">Qty</th>
                   <th className="py-2 px-2.5 text-right w-20">Rate (INR)</th>
                   <th className="py-2 px-2.5 text-right rounded-r-md w-24">
                     Amount (INR)
@@ -297,19 +294,19 @@ export function TrifoldAgencyTemplate({
               <tbody className="divide-y divide-slate-200 text-[11px]">
                 {items.map((item, idx) => (
                   <tr key={idx} className="align-top">
-                    <td className="py-2.5 px-2.5 font-mono text-slate-500">
+                    <td className="py-2 px-2.5 font-mono text-slate-500">
                       {String(idx + 1).padStart(2, "0")}
                     </td>
-                    <td className="py-2.5 px-2.5 font-medium text-slate-900">
+                    <td className="py-2 px-2.5 font-medium text-slate-900">
                       {item.description.trim() || "Service description"}
                     </td>
-                    <td className="py-2.5 px-2 text-center font-mono text-slate-700">
+                    <td className="py-2 px-2 text-center font-mono text-slate-700">
                       {item.quantity}
                     </td>
-                    <td className="py-2.5 px-2.5 text-right font-mono text-slate-700">
+                    <td className="py-2 px-2.5 text-right font-mono text-slate-700">
                       {formatInr(item.unit_rate, false)}
                     </td>
-                    <td className="py-2.5 px-2.5 text-right font-mono font-semibold text-slate-900">
+                    <td className="py-2 px-2.5 text-right font-mono font-semibold text-slate-900">
                       {formatInr(item.line_total, false)}
                     </td>
                   </tr>
@@ -320,14 +317,14 @@ export function TrifoldAgencyTemplate({
 
           {/* Totals Block */}
           <div className="flex flex-col items-end space-y-1.5 pt-1 text-xs">
-            <div className="w-60 flex items-center justify-between text-slate-600">
+            <div className="w-56 flex items-center justify-between text-slate-600">
               <span>Subtotal</span>
               <span className="font-mono font-semibold text-slate-900">
                 {formatInr(invoice.subtotal)}
               </span>
             </div>
             {invoice.discount_amount > 0 && (
-              <div className="w-60 flex items-center justify-between text-slate-600">
+              <div className="w-56 flex items-center justify-between text-slate-600">
                 <span>Discount</span>
                 <span className="font-mono font-semibold text-emerald-700">
                   −{formatInr(invoice.discount_amount)}
@@ -335,7 +332,7 @@ export function TrifoldAgencyTemplate({
               </div>
             )}
             {invoice.gst_enabled && (
-              <div className="w-60 flex items-center justify-between text-slate-600">
+              <div className="w-56 flex items-center justify-between text-slate-600">
                 <span>GST ({invoice.gst_rate}%)</span>
                 <span className="font-mono font-semibold text-slate-900">
                   {formatInr(invoice.tax_amount)}
@@ -343,11 +340,11 @@ export function TrifoldAgencyTemplate({
               </div>
             )}
             <div className="mt-1 flex items-center rounded-md overflow-hidden shadow-xs">
-              <span className="px-4 py-1.5 bg-[#1F242D] text-white font-heading text-xs font-bold">
+              <span className="px-3.5 py-1.5 bg-[#1F242D] text-white font-heading text-xs font-bold">
                 Total Amount
               </span>
               <span
-                className="px-4 py-1.5 font-mono text-sm font-bold text-slate-950"
+                className="px-3.5 py-1.5 font-mono text-sm font-bold text-slate-950"
                 style={{ backgroundColor: accent }}
               >
                 {formatInr(invoice.total_amount)}
@@ -357,7 +354,7 @@ export function TrifoldAgencyTemplate({
         </div>
 
         {/* Payment Details + Terms + Footer Contacts */}
-        <div className="space-y-4 pt-5 mt-4 border-t border-slate-200">
+        <div className="space-y-3.5 pt-4 mt-4 border-t border-slate-200">
           <div className="grid grid-cols-12 gap-4 text-[10px]">
             <div className="col-span-6 space-y-1.5">
               <div className="flex items-center gap-1.5 font-heading text-xs font-bold text-slate-900">
@@ -401,7 +398,7 @@ export function TrifoldAgencyTemplate({
                   !profile.bank_name &&
                   !profile.account_number && (
                     <p className="text-slate-400 italic">
-                      Add UPI or bank details in Brand Profile.
+                      Add UPI or bank details in Brand &amp; Payment tab.
                     </p>
                   )}
               </div>
@@ -435,8 +432,7 @@ export function TrifoldAgencyTemplate({
             </div>
           </div>
 
-          {/* Bottom Contact Strip */}
-          <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-600">
+          <div className="pt-2.5 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-600">
             {profile.contact_email && (
               <span className="inline-flex items-center gap-1">
                 <Mail className="w-3 h-3 text-slate-800" />
@@ -460,9 +456,9 @@ export function TrifoldAgencyTemplate({
       </section>
 
       {/* PANEL 3: RIGHT THANK YOU & SERVICES (3 cols) */}
-      <section className="col-span-3 bg-[#171A20] text-white p-6 flex flex-col justify-between relative overflow-hidden min-h-[680px]">
+      <section className="col-span-3 bg-[#171A20] text-white p-5 flex flex-col justify-between relative overflow-hidden">
         <div
-          className="absolute inset-0 opacity-[0.07] pointer-events-none"
+          className="absolute inset-0 opacity-[0.06] pointer-events-none"
           style={{
             backgroundImage:
               "linear-gradient(to right, #fff 1px, transparent 1px), linear-gradient(to bottom, #fff 1px, transparent 1px)",
@@ -470,11 +466,10 @@ export function TrifoldAgencyTemplate({
           }}
         />
         <div
-          className="absolute -bottom-8 -left-6 right-0 h-14 -rotate-3 opacity-90 pointer-events-none"
+          className="absolute -bottom-8 -left-6 right-0 h-12 -rotate-3 opacity-90 pointer-events-none"
           style={{ backgroundColor: accent }}
         />
 
-        {/* Brand */}
         <div className="relative z-10">
           <BrandLockup
             brandName={profile.brand_name}
@@ -485,10 +480,9 @@ export function TrifoldAgencyTemplate({
           />
         </div>
 
-        {/* Thank You + Services */}
-        <div className="relative z-10 my-auto py-6 space-y-5">
+        <div className="relative z-10 py-5 space-y-4">
           <div className="space-y-1.5">
-            <h2 className="font-heading text-3xl font-bold italic leading-[1.02] tracking-tight text-white">
+            <h2 className="font-heading text-[28px] font-bold italic leading-[1.02] tracking-tight text-white">
               Thank
               <span className="block" style={{ color: accent }}>
                 You!
@@ -505,7 +499,7 @@ export function TrifoldAgencyTemplate({
             and support.
           </p>
 
-          <div className="space-y-2.5 pt-2">
+          <div className="space-y-2 pt-1">
             <p className="font-heading text-xs font-bold tracking-tight text-white flex items-center gap-1">
               <span style={{ color: accent }}>/</span>
               <span>Our Services</span>
@@ -514,7 +508,7 @@ export function TrifoldAgencyTemplate({
               {tiles.map((tile, idx) => (
                 <div
                   key={idx}
-                  className="rounded-lg bg-[#E7E9E6] text-slate-900 p-2.5 flex flex-col items-center text-center gap-1.5 shadow-xs"
+                  className="rounded-lg bg-[#E7E9E6] text-slate-900 p-2 flex flex-col items-center text-center gap-1 shadow-xs"
                 >
                   <ServiceIcon name={tile.icon} />
                   <span className="text-[9px] font-semibold leading-tight">
@@ -526,7 +520,7 @@ export function TrifoldAgencyTemplate({
           </div>
         </div>
 
-        <div className="relative z-10 h-6" />
+        <div className="relative z-10 h-4" />
       </section>
     </div>
   );

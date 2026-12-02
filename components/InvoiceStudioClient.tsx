@@ -44,6 +44,7 @@ interface InvoiceStudioClientProps {
   userId: string;
   userEmail: string;
   editId?: string;
+  initialInvoiceNumber: string;
   cardSlugs: { slug: string; business_name: string }[];
 }
 
@@ -55,6 +56,7 @@ export function InvoiceStudioClient({
   userId,
   userEmail,
   editId,
+  initialInvoiceNumber,
   cardSlugs,
 }: InvoiceStudioClientProps) {
   const { showToast } = useToast();
@@ -65,9 +67,13 @@ export function InvoiceStudioClient({
   const [storageMode, setStorageMode] = useState<"supabase" | "local">("supabase");
 
   const [profile, setProfile] = useState<BillingProfile>(EMPTY_BILLING_PROFILE);
-  const [invoice, setInvoice] = useState<InvoiceRecord>(() => createEmptyInvoice());
+  const [invoice, setInvoice] = useState<InvoiceRecord>(() =>
+    createEmptyInvoice(EMPTY_BILLING_PROFILE, initialInvoiceNumber)
+  );
   const [items, setItems] = useState<InvoiceItemInput[]>(
-    () => createEmptyInvoice().items ?? []
+    () =>
+      createEmptyInvoice(EMPTY_BILLING_PROFILE, initialInvoiceNumber).items ??
+      []
   );
 
   useEffect(() => {
@@ -97,7 +103,7 @@ export function InvoiceStudioClient({
           setStorageMode(invRes.source);
         }
       } else {
-        const fresh = createEmptyInvoice(profRes.profile);
+        const fresh = createEmptyInvoice(profRes.profile, initialInvoiceNumber);
         setInvoice(fresh);
         setItems(fresh.items ?? []);
       }
@@ -106,7 +112,7 @@ export function InvoiceStudioClient({
     return () => {
       active = false;
     };
-  }, [userId, editId]);
+  }, [userId, editId, initialInvoiceNumber]);
 
   const computedItems = useMemo(
     () =>
