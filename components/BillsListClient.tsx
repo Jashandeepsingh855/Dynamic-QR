@@ -23,6 +23,7 @@ import {
   UserPlus,
   QrCode,
   Wallet,
+  Download,
 } from "lucide-react";
 import {
   DELIVERY_STATUS_LABELS,
@@ -51,6 +52,7 @@ import {
 } from "@/lib/billing-store";
 import { AppShell } from "./AppShell";
 import { QrCodePreview } from "./QrCodePreview";
+import { useInvoicePdfDownload } from "./billing/useInvoicePdfDownload";
 import {
   TrackerAddJobDrawer,
   type ExistingClientPreset,
@@ -88,6 +90,8 @@ export function BillsListClient({
   initialCategory,
 }: BillsListClientProps) {
   const { showToast } = useToast();
+  const { downloadingKey, downloadInvoicePdf, pdfHostNode } =
+    useInvoicePdfDownload();
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
   const [brandProfile, setBrandProfile] = useState<BillingProfile>(
     EMPTY_BILLING_PROFILE
@@ -869,6 +873,30 @@ export function BillsListClient({
                         <span>Record Payment / Edit</span>
                       </button>
 
+                      <button
+                        type="button"
+                        disabled={Boolean(downloadingKey)}
+                        onClick={() =>
+                          downloadInvoicePdf({
+                            invoice: inv,
+                            items: inv.items ?? [],
+                            profile: getEffectiveProfile(inv),
+                          })
+                        }
+                        className="px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        {downloadingKey === (inv.id ?? inv.invoice_number) ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Download className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {downloadingKey === (inv.id ?? inv.invoice_number)
+                            ? "Exporting..."
+                            : "Download PDF"}
+                        </span>
+                      </button>
+
                       <Link
                         href={`/bills/new?id=${inv.id}&view=invoice`}
                         className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
@@ -966,12 +994,31 @@ export function BillsListClient({
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={Boolean(downloadingKey)}
+                            onClick={() =>
+                              downloadInvoicePdf({
+                                invoice: inv,
+                                items: inv.items ?? [],
+                                profile: getEffectiveProfile(inv),
+                              })
+                            }
+                            className="px-2 py-1 rounded-md bg-[#0F172A] hover:bg-slate-800 disabled:opacity-60 text-white text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
+                          >
+                            {downloadingKey === (inv.id ?? inv.invoice_number) ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Download className="w-3 h-3" />
+                            )}
+                            <span>Download PDF</span>
+                          </button>
                           <Link
                             href={`/bills/new?id=${inv.id}&view=invoice`}
                             className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
                           >
                             <Eye className="w-3 h-3" />
-                            <span>View PDF</span>
+                            <span>View</span>
                           </Link>
                           <Link
                             href={`/bills/new?id=${inv.id}`}
@@ -1304,6 +1351,7 @@ export function BillsListClient({
           }}
         />
       )}
+      {pdfHostNode}
     </AppShell>
   );
 }

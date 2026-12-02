@@ -18,6 +18,7 @@ import {
   Copy,
   Pencil,
   Save,
+  Download,
 } from "lucide-react";
 import {
   EMPTY_BILLING_PROFILE,
@@ -45,6 +46,7 @@ import {
   saveInvoice,
 } from "@/lib/billing-store";
 import { TEMPLATE_LIST, getInvoiceTemplate } from "./billing/templates/registry";
+import { useInvoicePdfDownload } from "./billing/useInvoicePdfDownload";
 import { AppShell } from "./AppShell";
 import { LogoUploader } from "./LogoUploader";
 import { useToast } from "./ToastProvider";
@@ -71,6 +73,8 @@ export function InvoiceStudioClient({
 }: InvoiceStudioClientProps) {
   const router = useRouter();
   const { showToast } = useToast();
+  const { downloadingKey, downloadInvoicePdf, pdfHostNode } =
+    useInvoicePdfDownload();
   const [activeTab, setActiveTab] = useState<EditorTab>("client");
   const [viewMode, setViewMode] = useState<"edit" | "invoice">(initialViewMode);
   const [loading, setLoading] = useState(true);
@@ -389,11 +393,32 @@ export function InvoiceStudioClient({
 
             <button
               type="button"
+              disabled={Boolean(downloadingKey)}
+              onClick={() =>
+                downloadInvoicePdf({
+                  invoice: liveInvoice,
+                  items: computedItems,
+                  profile,
+                  upiQrAmount: activeUpiQrAmount,
+                })
+              }
+              className="px-3.5 py-2 rounded-lg bg-[#0F172A] hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              {downloadingKey ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Download className="w-3.5 h-3.5" />
+              )}
+              <span>{downloadingKey ? "Preparing PDF..." : "Download PDF"}</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => window.print()}
               className="px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>Print / PDF (3 Pages)</span>
+              <span>Print</span>
             </button>
 
             <button
@@ -1252,6 +1277,7 @@ export function InvoiceStudioClient({
           </>
         )}
       </div>
+      {pdfHostNode}
     </AppShell>
   );
 }

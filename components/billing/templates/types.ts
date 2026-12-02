@@ -5,6 +5,7 @@ export interface InvoiceTemplateProps {
   items: InvoiceItemInput[];
   profile: BillingProfile;
   upiQrAmount?: number;
+  pdfMode?: boolean;
 }
 
 export interface InvoiceTemplateDefinition {
