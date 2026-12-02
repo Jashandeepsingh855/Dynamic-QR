@@ -21,13 +21,14 @@ import {
   ClipboardCheck,
   Pencil,
   UserPlus,
+  QrCode,
+  Wallet,
 } from "lucide-react";
 import {
   DELIVERY_STATUS_LABELS,
   EMPTY_BILLING_PROFILE,
   PAYMENT_STATUS_LABELS,
   PRIMARY_CATEGORY_LABELS,
-  SERVICE_CATEGORY_LABELS,
   buildUpiPaymentUri,
   buildWhatsAppSummary,
   computeMonthlySalesBreakdown,
@@ -45,6 +46,7 @@ import {
   deleteInvoiceById,
   loadBillingProfile,
   loadInvoices,
+  saveBillingProfile,
   updateInvoiceTracking,
 } from "@/lib/billing-store";
 import { AppShell } from "./AppShell";
@@ -103,14 +105,12 @@ export function BillsListClient({
   const [dateTo, setDateTo] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [advanceInput, setAdvanceInput] = useState<string>("");
-  const [refInput, setRefInput] = useState<string>("");
-  const [startInput, setStartInput] = useState<string>("");
-  const [deliveryDateInput, setDeliveryDateInput] = useState<string>("");
-  const [slugInput, setSlugInput] = useState<string>("");
-  const [savingDrawer, setSavingDrawer] = useState(false);
-  const [showAddDrawer, setShowAddDrawer] = useState(false);
+  const [upiModalId, setUpiModalId] = useState<string | null>(null);
+  const [quickUpiInput, setQuickUpiInput] = useState("");
+  const [savingUpi, setSavingUpi] = useState(false);
+  const [drawerInvoice, setDrawerInvoice] = useState<
+    InvoiceRecord | null | undefined
+  >(undefined);
 
   useEffect(() => {
     let active = true;
@@ -122,6 +122,7 @@ export function BillsListClient({
       if (!active) return;
       setInvoices(invRes.invoices);
       setBrandProfile(profRes.profile);
+      setQuickUpiInput(profRes.profile.upi_id || "");
       setStorageMode(invRes.source);
       setLoading(false);
     })();
@@ -130,9 +131,9 @@ export function BillsListClient({
     };
   }, [userId]);
 
-  const selectedInvoice = useMemo(
-    () => invoices.find((i) => i.id === selectedId) ?? null,
-    [invoices, selectedId]
+  const upiModalInvoice = useMemo(
+    () => invoices.find((i) => i.id === upiModalId) ?? null,
+    [invoices, upiModalId]
   );
 
   const existingClients = useMemo<ExistingClientPreset[]>(() => {
@@ -156,23 +157,17 @@ export function BillsListClient({
     return Array.from(map.values());
   }, [invoices]);
 
-  function openDetailDrawer(inv: InvoiceRecord) {
-    setSelectedId(inv.id ?? null);
-    setAdvanceInput(String(inv.advance_amount ?? 0));
-    setRefInput(inv.payment_reference ?? "");
-    setStartInput(inv.start_date ?? "");
-    setDeliveryDateInput(inv.delivery_date ?? "");
-    setSlugInput(inv.linked_card_slug ?? "");
-  }
-
   useEffect(() => {
-    if (!selectedId) return;
+    if (!upiModalId && drawerInvoice === undefined) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSelectedId(null);
+      if (e.key === "Escape") {
+        setUpiModalId(null);
+        setDrawerInvoice(undefined);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selectedId]);
+  }, [upiModalId, drawerInvoice]);
 
   const stats = useMemo(() => {
     const totalCount = invoices.length;
@@ -261,43 +256,8 @@ export function BillsListClient({
     setInvoices((prev) =>
       prev.map((i) => (i.id === inv.id ? { ...i, ...patch, status: next } : i))
     );
-    if (selectedId === inv.id) {
-      setAdvanceInput(String(summary.advance_amount));
-    }
     await updateInvoiceTracking(userId, inv, patch);
     showToast(`Updated ${inv.invoice_number} payment to ${PAYMENT_STATUS_LABELS[next]}.`);
-  }
-
-  async function handleSaveDrawerTracking(inv: InvoiceRecord) {
-    if (!inv.id) return;
-    const parsedAdvance = Number(advanceInput) || 0;
-    const summary = computePaymentSummary(inv.total_amount, parsedAdvance);
-    const patch = {
-      advance_amount: summary.advance_amount,
-      balance_due: summary.balance_due,
-      payment_status: summary.payment_status,
-      payment_reference: refInput.trim(),
-      start_date: startInput,
-      delivery_date: deliveryDateInput,
-      linked_card_slug: slugInput.trim(),
-    };
-
-    setSavingDrawer(true);
-    try {
-      setInvoices((prev) =>
-        prev.map((i) =>
-          i.id === inv.id ? { ...i, ...patch, status: summary.payment_status } : i
-        )
-      );
-      await updateInvoiceTracking(userId, inv, patch);
-      showToast(
-        `Saved tracker update for ${inv.invoice_number} (Due: ${formatInr(
-          summary.balance_due
-        )}).`
-      );
-    } finally {
-      setSavingDrawer(false);
-    }
   }
 
   async function handleDeliveryChange(inv: InvoiceRecord, next: DeliveryStatus) {
@@ -311,10 +271,12 @@ export function BillsListClient({
 
   function getEffectiveProfile(inv: InvoiceRecord): BillingProfile {
     const snap = inv.brand_snapshot;
-    if (snap && (snap.upi_id || snap.brand_name)) {
-      return { ...brandProfile, ...snap };
-    }
-    return brandProfile;
+    return {
+      ...brandProfile,
+      ...(snap ?? {}),
+      brand_name: brandProfile.brand_name.trim() || snap?.brand_name || "",
+      upi_id: brandProfile.upi_id.trim() || snap?.upi_id || "",
+    };
   }
 
   async function handleCopyWhatsApp(inv: InvoiceRecord) {
@@ -331,15 +293,44 @@ export function BillsListClient({
     }
   }
 
-  function handleSendWhatsApp(inv: InvoiceRecord) {
+  async function handleSendWhatsApp(inv: InvoiceRecord) {
     const text = buildWhatsAppSummary(
       inv,
       inv.items ?? [],
       getEffectiveProfile(inv)
     );
     const digits = inv.client_phone.replace(/[^\d]/g, "");
-    const base = digits ? `https://wa.me/${digits}` : "https://wa.me/";
-    window.open(`${base}?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+    if (!digits) {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast("No phone saved — copied WhatsApp message to clipboard.");
+      } catch {
+        showToast("No client phone saved on this record.", "error");
+      }
+      return;
+    }
+    window.open(
+      `https://wa.me/${digits}?text=${encodeURIComponent(text)}`,
+      "_blank",
+      "noopener,noreferrer"
+    );
+  }
+
+  async function handleQuickSaveUpi() {
+    const cleaned = quickUpiInput.trim();
+    if (!cleaned.includes("@")) {
+      showToast("Enter a valid UPI ID (e.g. name@okaxis).", "error");
+      return;
+    }
+    setSavingUpi(true);
+    try {
+      const updated = { ...brandProfile, upi_id: cleaned };
+      const res = await saveBillingProfile(userId, updated);
+      setBrandProfile(res.profile);
+      showToast("Saved UPI ID to your billing profile.");
+    } finally {
+      setSavingUpi(false);
+    }
   }
 
   async function handleDelete(inv: InvoiceRecord) {
@@ -351,22 +342,22 @@ export function BillsListClient({
     try {
       await deleteInvoiceById(userId, inv.id);
       setInvoices((prev) => prev.filter((i) => i.id !== inv.id));
-      if (selectedId === inv.id) setSelectedId(null);
+      if (upiModalId === inv.id) setUpiModalId(null);
       showToast(`Deleted ${inv.invoice_number}.`);
     } finally {
       setDeletingId(null);
     }
   }
 
-  const drawerProfile = selectedInvoice
-    ? getEffectiveProfile(selectedInvoice)
+  const upiModalProfile = upiModalInvoice
+    ? getEffectiveProfile(upiModalInvoice)
     : brandProfile;
-  const drawerUpiUri = selectedInvoice
+  const upiModalUri = upiModalInvoice
     ? buildUpiPaymentUri({
-        upiId: drawerProfile.upi_id,
-        payeeName: drawerProfile.brand_name,
-        amount: selectedInvoice.balance_due,
-        invoiceNumber: selectedInvoice.invoice_number,
+        upiId: upiModalProfile.upi_id,
+        payeeName: upiModalProfile.brand_name,
+        amount: upiModalInvoice.balance_due,
+        invoiceNumber: upiModalInvoice.invoice_number,
       })
     : null;
 
@@ -430,7 +421,7 @@ export function BillsListClient({
                 </Link>
                 <button
                   type="button"
-                  onClick={() => setShowAddDrawer(true)}
+                  onClick={() => setDrawerInvoice(null)}
                   className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-all"
                 >
                   <UserPlus className="w-4 h-4" />
@@ -661,7 +652,7 @@ export function BillsListClient({
               {mode === "tracker" ? (
                 <button
                   type="button"
-                  onClick={() => setShowAddDrawer(true)}
+                  onClick={() => setDrawerInvoice(null)}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
                 >
                   <UserPlus className="w-4 h-4" />
@@ -677,21 +668,243 @@ export function BillsListClient({
                 </Link>
               )}
             </div>
+          ) : mode === "tracker" ? (
+            <div className="p-4 space-y-3 bg-slate-50/50">
+              {filtered.map((inv) => {
+                const validItems = (inv.items ?? []).filter(
+                  (i) => i.description.trim() || i.line_total > 0
+                );
+                return (
+                  <div
+                    key={inv.id}
+                    className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 space-y-4 hover:border-slate-300 transition-colors"
+                  >
+                    {/* Header: Client, Invoice #, Badges + Inline Payment & Delivery Dropdowns */}
+                    <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3 pb-3 border-b border-slate-100">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs font-bold text-[#2563EB]">
+                            {inv.invoice_number}
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[10px] text-slate-600 font-semibold">
+                            {inv.doc_type}
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-blue-50 border border-blue-100 text-[#2563EB] text-[11px] font-semibold">
+                            {PRIMARY_CATEGORY_LABELS[inv.primary_service_category]}
+                          </span>
+                          {inv.linked_card_slug && (
+                            <span className="px-2 py-0.5 rounded bg-slate-100 font-mono text-[10px] text-slate-600">
+                              /{inv.linked_card_slug}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                          <h3 className="font-heading text-base font-bold text-slate-900">
+                            {inv.client_name}
+                          </h3>
+                          {inv.client_phone && (
+                            <span className="font-mono text-xs text-slate-600">
+                              {inv.client_phone}
+                            </span>
+                          )}
+                        </div>
+                        {inv.project_title && (
+                          <p className="text-xs text-slate-600 font-medium">
+                            {inv.project_title}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                            Payment Status
+                          </span>
+                          <select
+                            aria-label={`Payment status for ${inv.invoice_number}`}
+                            value={inv.payment_status}
+                            onChange={(e) =>
+                              void handlePaymentChange(
+                                inv,
+                                e.target.value as PaymentStatus
+                              )
+                            }
+                            className={`px-3 py-1.5 rounded-lg border font-mono text-xs font-semibold cursor-pointer focus:outline-none ${
+                              PAYMENT_STYLES[inv.payment_status]
+                            }`}
+                          >
+                            {Object.entries(PAYMENT_STATUS_LABELS).map(([k, lbl]) => (
+                              <option key={k} value={k}>
+                                {lbl}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="flex flex-col gap-0.5">
+                          <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                            Work / Delivery
+                          </span>
+                          <select
+                            aria-label={`Delivery status for ${inv.invoice_number}`}
+                            value={inv.delivery_status}
+                            onChange={(e) =>
+                              void handleDeliveryChange(
+                                inv,
+                                e.target.value as DeliveryStatus
+                              )
+                            }
+                            className={`px-3 py-1.5 rounded-lg border font-mono text-xs font-semibold cursor-pointer focus:outline-none ${
+                              DELIVERY_STYLES[inv.delivery_status]
+                            }`}
+                          >
+                            {Object.entries(DELIVERY_STATUS_LABELS).map(([k, lbl]) => (
+                              <option key={k} value={k}>
+                                {lbl}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Details Grid: Dates, Money Breakdown, Line Items */}
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                      <div className="p-3 rounded-lg bg-slate-50 border border-slate-100 space-y-1">
+                        <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 block">
+                          Dates
+                        </span>
+                        <p className="font-mono text-slate-700">
+                          Start / Mfg:{" "}
+                          <strong className="text-slate-900">
+                            {formatInvoiceDate(inv.start_date)}
+                          </strong>
+                        </p>
+                        <p className="font-mono text-slate-700">
+                          Delivery / Due:{" "}
+                          <strong className="text-slate-900">
+                            {formatInvoiceDate(inv.delivery_date || inv.due_date)}
+                          </strong>
+                        </p>
+                      </div>
+
+                      <div className="p-3 rounded-lg bg-slate-50 border border-slate-100 space-y-1">
+                        <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 block">
+                          Money Breakdown
+                        </span>
+                        <div className="flex items-center justify-between font-mono text-slate-700">
+                          <span>
+                            Total:{" "}
+                            <strong className="text-slate-900">
+                              {formatInr(inv.total_amount)}
+                            </strong>
+                          </span>
+                          <span>
+                            Paid:{" "}
+                            <strong className="text-emerald-700">
+                              {formatInr(inv.advance_amount)}
+                            </strong>
+                          </span>
+                        </div>
+                        <div
+                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded font-mono text-xs font-bold ${
+                            inv.balance_due > 0
+                              ? "bg-amber-100 text-amber-900"
+                              : "bg-emerald-100 text-emerald-900"
+                          }`}
+                        >
+                          <span>
+                            {inv.balance_due > 0
+                              ? `Balance Due: ${formatInr(inv.balance_due)}`
+                              : "Settled (₹0 Due)"}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="p-3 rounded-lg bg-slate-50 border border-slate-100 space-y-1">
+                        <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 block">
+                          Services ({validItems.length})
+                        </span>
+                        <p className="text-slate-700 line-clamp-2">
+                          {validItems.length > 0
+                            ? validItems
+                                .map((i) => `${i.description || "Service"} × ${i.quantity}`)
+                                .join(" • ")
+                            : "No line items"}
+                        </p>
+                        {inv.payment_reference && (
+                          <p className="font-mono text-[10px] text-slate-500">
+                            Ref: {inv.payment_reference}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Clear Labeled Action Buttons */}
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => void handleSendWhatsApp(inv)}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        <span>WhatsApp</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setUpiModalId(inv.id ?? null)}
+                        className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-800 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        <QrCode className="w-3.5 h-3.5" />
+                        <span>UPI QR</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setDrawerInvoice(inv)}
+                        className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        <Wallet className="w-3.5 h-3.5" />
+                        <span>Record Payment / Edit</span>
+                      </button>
+
+                      <Link
+                        href={`/bills/new?id=${inv.id}&view=invoice`}
+                        className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>3-Page Bill</span>
+                      </Link>
+
+                      <button
+                        type="button"
+                        disabled={deletingId === inv.id}
+                        onClick={() => void handleDelete(inv)}
+                        className="ml-auto px-2.5 py-1.5 rounded-lg text-slate-500 hover:text-rose-700 hover:bg-rose-50 text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+                      >
+                        {deletingId === inv.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="w-3.5 h-3.5" />
+                        )}
+                        <span>Delete</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-mono text-[11px] uppercase tracking-wider">
                     <th className="py-2.5 px-4 font-semibold">Invoice #</th>
-                    <th className="py-2.5 px-4 font-semibold">
-                      {mode === "tracker" ? "Client & Service" : "Client & Project"}
-                    </th>
+                    <th className="py-2.5 px-4 font-semibold">Client &amp; Project</th>
                     <th className="py-2.5 px-4 font-semibold">Dates</th>
                     <th className="py-2.5 px-4 text-right font-semibold">Amount / Due</th>
-                    <th className="py-2.5 px-4 text-center font-semibold">Payment</th>
-                    {mode === "tracker" && (
-                      <th className="py-2.5 px-4 text-center font-semibold">Work / Delivery</th>
-                    )}
+                    <th className="py-2.5 px-4 text-center font-semibold">Status</th>
                     <th className="py-2.5 px-4 text-right font-semibold">Actions</th>
                   </tr>
                 </thead>
@@ -699,22 +912,12 @@ export function BillsListClient({
                   {filtered.map((inv) => (
                     <tr key={inv.id} className="hover:bg-slate-50/70 transition-colors">
                       <td className="py-3 px-4">
-                        {mode === "tracker" ? (
-                          <button
-                            type="button"
-                            onClick={() => openDetailDrawer(inv)}
-                            className="font-mono text-xs font-bold text-[#2563EB] hover:underline text-left"
-                          >
-                            {inv.invoice_number}
-                          </button>
-                        ) : (
-                          <Link
-                            href={`/bills/new?id=${inv.id}&view=invoice`}
-                            className="font-mono text-xs font-bold text-[#2563EB] hover:underline"
-                          >
-                            {inv.invoice_number}
-                          </Link>
-                        )}
+                        <Link
+                          href={`/bills/new?id=${inv.id}&view=invoice`}
+                          className="font-mono text-xs font-bold text-[#2563EB] hover:underline"
+                        >
+                          {inv.invoice_number}
+                        </Link>
                         <div>
                           <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[9px] text-slate-600 font-semibold">
                             {inv.doc_type}
@@ -725,37 +928,15 @@ export function BillsListClient({
                         <p className="text-[13px] font-semibold text-slate-900">
                           {inv.client_name}
                         </p>
-                        {mode === "tracker" ? (
-                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                            <span className="px-1.5 py-0.5 rounded bg-blue-50 border border-blue-100 text-[#2563EB] text-[10px] font-semibold">
-                              {PRIMARY_CATEGORY_LABELS[inv.primary_service_category]}
-                            </span>
-                            {inv.linked_card_slug && (
-                              <span className="font-mono text-[10px] text-slate-500">
-                                /{inv.linked_card_slug}
-                              </span>
-                            )}
-                          </div>
-                        ) : (
-                          <p className="text-[11px] text-slate-500 truncate max-w-[240px]">
-                            {inv.project_title || inv.client_phone || inv.client_email || "—"}
-                          </p>
-                        )}
+                        <p className="text-[11px] text-slate-500 truncate max-w-[240px]">
+                          {inv.project_title || inv.client_phone || inv.client_email || "—"}
+                        </p>
                       </td>
                       <td className="py-3 px-4 font-mono text-[11px] text-slate-600 whitespace-nowrap">
                         <p>Issued: {formatInvoiceDate(inv.issue_date)}</p>
-                        {mode === "tracker" ? (
-                          (inv.start_date || inv.delivery_date) && (
-                            <p className="text-slate-400">
-                              {formatInvoiceDate(inv.start_date)} →{" "}
-                              {formatInvoiceDate(inv.delivery_date)}
-                            </p>
-                          )
-                        ) : (
-                          <p className="text-slate-400">
-                            Due: {formatInvoiceDate(inv.due_date)}
-                          </p>
-                        )}
+                        <p className="text-slate-400">
+                          Due: {formatInvoiceDate(inv.due_date)}
+                        </p>
                       </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <p className="font-mono text-xs font-bold text-slate-900">
@@ -775,120 +956,30 @@ export function BillsListClient({
                         </p>
                       </td>
                       <td className="py-3 px-4 text-center">
-                        {mode === "tracker" ? (
-                          <select
-                            aria-label={`Payment status for ${inv.invoice_number}`}
-                            value={inv.payment_status}
-                            onChange={(e) =>
-                              void handlePaymentChange(
-                                inv,
-                                e.target.value as PaymentStatus
-                              )
-                            }
-                            className={`px-2 py-1 rounded-full border font-mono text-[11px] font-semibold cursor-pointer focus:outline-none ${
-                              PAYMENT_STYLES[inv.payment_status]
-                            }`}
-                          >
-                            {Object.entries(PAYMENT_STATUS_LABELS).map(([k, lbl]) => (
-                              <option key={k} value={k}>
-                                {lbl}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <span
-                            className={`inline-block px-2.5 py-0.5 rounded-full border font-mono text-[11px] font-semibold ${
-                              PAYMENT_STYLES[inv.payment_status]
-                            }`}
-                          >
-                            {PAYMENT_STATUS_LABELS[inv.payment_status]}
-                          </span>
-                        )}
+                        <span
+                          className={`inline-block px-2.5 py-0.5 rounded-full border font-mono text-[11px] font-semibold ${
+                            PAYMENT_STYLES[inv.payment_status]
+                          }`}
+                        >
+                          {PAYMENT_STATUS_LABELS[inv.payment_status]}
+                        </span>
                       </td>
-                      {mode === "tracker" && (
-                        <td className="py-3 px-4 text-center">
-                          <select
-                            aria-label={`Delivery status for ${inv.invoice_number}`}
-                            value={inv.delivery_status}
-                            onChange={(e) =>
-                              void handleDeliveryChange(
-                                inv,
-                                e.target.value as DeliveryStatus
-                              )
-                            }
-                            className={`px-2 py-1 rounded-full border font-mono text-[11px] font-semibold cursor-pointer focus:outline-none ${
-                              DELIVERY_STYLES[inv.delivery_status]
-                            }`}
-                          >
-                            {Object.entries(DELIVERY_STATUS_LABELS).map(([k, lbl]) => (
-                              <option key={k} value={k}>
-                                {lbl}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                      )}
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1">
-                          {mode === "tracker" ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => openDetailDrawer(inv)}
-                                title="Open A-to-Z Tracker Details"
-                                className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
-                              >
-                                <Eye className="w-3 h-3" />
-                                <span>Details</span>
-                              </button>
-                              {inv.payment_status !== "paid" && (
-                                <button
-                                  type="button"
-                                  onClick={() => void handlePaymentChange(inv, "paid")}
-                                  title="Mark Fully Paid"
-                                  className="px-2 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-semibold transition-colors"
-                                >
-                                  Mark Paid
-                                </button>
-                              )}
-                            </>
-                          ) : (
-                            <>
-                              <Link
-                                href={`/bills/new?id=${inv.id}&view=invoice`}
-                                className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
-                              >
-                                <Eye className="w-3 h-3" />
-                                <span>View PDF</span>
-                              </Link>
-                              <Link
-                                href={`/bills/new?id=${inv.id}`}
-                                title="Edit Invoice"
-                                className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-                              >
-                                <Pencil className="w-3.5 h-3.5" />
-                              </Link>
-                            </>
-                          )}
-                          {mode === "tracker" && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => handleSendWhatsApp(inv)}
-                                title="Send WhatsApp Payment / Status Summary"
-                                className="p-1.5 rounded-md text-emerald-700 hover:bg-emerald-50 transition-colors"
-                              >
-                                <MessageSquare className="w-3.5 h-3.5" />
-                              </button>
-                              <Link
-                                href={`/bills/new?id=${inv.id}&view=invoice`}
-                                title="View 3-Page PDF"
-                                className="p-1.5 rounded-md text-slate-500 hover:text-[#2563EB] hover:bg-blue-50 transition-colors"
-                              >
-                                <ExternalLink className="w-3.5 h-3.5" />
-                              </Link>
-                            </>
-                          )}
+                          <Link
+                            href={`/bills/new?id=${inv.id}&view=invoice`}
+                            className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
+                          >
+                            <Eye className="w-3 h-3" />
+                            <span>View PDF</span>
+                          </Link>
+                          <Link
+                            href={`/bills/new?id=${inv.id}`}
+                            title="Edit Invoice"
+                            className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </Link>
                           <button
                             type="button"
                             onClick={() => void handleCopyWhatsApp(inv)}
@@ -1069,347 +1160,147 @@ export function BillsListClient({
         )}
       </div>
 
-      {/* A-to-Z Record Detail Slide-Over Drawer */}
-      {mode === "tracker" && selectedInvoice && (
+      {/* Dynamic UPI QR Modal */}
+      {mode === "tracker" && upiModalInvoice && (
         <div
           role="dialog"
           aria-modal="true"
           data-lenis-prevent
-          className="fixed inset-0 z-50 flex justify-end bg-slate-950/60 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-xs"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setSelectedId(null);
+            if (e.target === e.currentTarget) setUpiModalId(null);
           }}
         >
-          <div className="w-full max-w-xl bg-white h-full overflow-y-auto shadow-2xl border-l border-slate-200 flex flex-col">
-            {/* Drawer Header */}
-            <div className="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-4 sticky top-0 bg-white z-10">
+          <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-3">
               <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-sm font-bold text-slate-900">
-                    {selectedInvoice.invoice_number}
-                  </span>
-                  <span
-                    className={`px-2 py-0.5 rounded-full border font-mono text-[10px] font-semibold ${
-                      PAYMENT_STYLES[selectedInvoice.payment_status]
-                    }`}
-                  >
-                    {PAYMENT_STATUS_LABELS[selectedInvoice.payment_status]}
-                  </span>
-                </div>
-                <h2 className="font-heading text-lg font-bold text-slate-900 mt-0.5">
-                  {selectedInvoice.client_name}
+                <p className="font-mono text-xs font-bold text-[#2563EB]">
+                  {upiModalInvoice.invoice_number}
+                </p>
+                <h2 className="font-heading text-base font-bold text-slate-900">
+                  {upiModalInvoice.client_name}
                 </h2>
-                {selectedInvoice.project_title && (
-                  <p className="text-xs text-slate-500">
-                    {selectedInvoice.project_title}
-                  </p>
-                )}
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedId(null)}
-                aria-label="Close tracker drawer"
+                onClick={() => setUpiModalId(null)}
+                aria-label="Close UPI QR modal"
                 className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-6 space-y-5 flex-1 text-xs">
-              {/* Client & Reference */}
-              <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-                <div>
-                  <span className="text-slate-400 block">Phone / WhatsApp</span>
-                  <span className="font-medium text-slate-900">
-                    {selectedInvoice.client_phone || "—"}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block">Email</span>
-                  <span className="font-medium text-slate-900 break-all">
-                    {selectedInvoice.client_email || "—"}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block">Address / GSTIN</span>
-                  <span className="font-medium text-slate-900">
-                    {[selectedInvoice.client_address, selectedInvoice.client_gstin]
-                      .filter(Boolean)
-                      .join(" • ") || "—"}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-slate-400 block">Linked Card Slug</span>
-                  <span className="font-mono font-semibold text-slate-900">
-                    {selectedInvoice.linked_card_slug
-                      ? `/${selectedInvoice.linked_card_slug}`
-                      : "None"}
-                  </span>
-                </div>
+            <div className="p-5 space-y-4 text-xs">
+              <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200 font-mono">
+                <span>
+                  Total: <strong>{formatInr(upiModalInvoice.total_amount)}</strong>
+                </span>
+                <span>
+                  Due:{" "}
+                  <strong className="text-amber-700">
+                    {formatInr(upiModalInvoice.balance_due)}
+                  </strong>
+                </span>
               </div>
 
-              {/* Dates & Delivery Status */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 font-mono text-[11px]">
-                <div>
-                  <span className="text-slate-400 block font-sans">Issued</span>
-                  <span className="font-semibold text-slate-900">
-                    {formatInvoiceDate(selectedInvoice.issue_date)}
-                  </span>
+              {upiModalInvoice.balance_due <= 0 ? (
+                <div className="p-5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold flex items-center justify-center gap-2">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                  <span>Fully Paid — ₹0 Balance Due</span>
                 </div>
-                <div>
-                  <span className="text-slate-400 block font-sans">Due</span>
-                  <span className="font-semibold text-slate-900">
-                    {formatInvoiceDate(selectedInvoice.due_date)}
-                  </span>
-                </div>
-                <div className="col-span-2">
-                  <span className="text-slate-400 block font-sans mb-0.5">
-                    Work / Delivery Status
-                  </span>
-                  <select
-                    aria-label="Update delivery status in drawer"
-                    value={selectedInvoice.delivery_status}
-                    onChange={(e) =>
-                      void handleDeliveryChange(
-                        selectedInvoice,
-                        e.target.value as DeliveryStatus
-                      )
-                    }
-                    className={`w-full px-2 py-1 rounded-md border font-mono text-[11px] font-semibold ${
-                      DELIVERY_STYLES[selectedInvoice.delivery_status]
-                    }`}
-                  >
-                    {Object.entries(DELIVERY_STATUS_LABELS).map(([k, lbl]) => (
-                      <option key={k} value={k}>
-                        {lbl}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Itemized Services */}
-              <div className="border border-slate-200 rounded-xl overflow-hidden">
-                <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 font-semibold text-slate-800">
-                  Itemized Services ({PRIMARY_CATEGORY_LABELS[selectedInvoice.primary_service_category]})
-                </div>
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-200 text-slate-500 font-mono text-[10px] uppercase">
-                      <th className="py-2 px-3">Service</th>
-                      <th className="py-2 px-2 text-center">Qty</th>
-                      <th className="py-2 px-3 text-right">Rate</th>
-                      <th className="py-2 px-3 text-right">Total</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {(selectedInvoice.items ?? []).map((item, i) => (
-                      <tr key={i}>
-                        <td className="py-2 px-3">
-                          <p className="font-medium text-slate-900">
-                            {item.description}
-                          </p>
-                          <span className="text-[10px] text-slate-400">
-                            {SERVICE_CATEGORY_LABELS[item.service_category]}
-                          </span>
-                        </td>
-                        <td className="py-2 px-2 text-center font-mono">
-                          {item.quantity}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono">
-                          {formatInr(item.unit_rate)}
-                        </td>
-                        <td className="py-2 px-3 text-right font-mono font-semibold">
-                          {formatInr(item.line_total)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <div className="p-3 bg-slate-50 border-t border-slate-200 space-y-1 text-right font-mono">
-                  <p className="text-slate-600">
-                    Subtotal: {formatInr(selectedInvoice.subtotal)}
-                    {selectedInvoice.gst_enabled
-                      ? ` • GST (${selectedInvoice.gst_rate}%): ${formatInr(
-                          selectedInvoice.tax_amount
-                        )}`
-                      : ""}
-                  </p>
-                  <p className="text-sm font-bold text-slate-900">
-                    Total: {formatInr(selectedInvoice.total_amount)} • Paid:{" "}
-                    {formatInr(selectedInvoice.advance_amount)} • Due:{" "}
-                    <span className="text-amber-700">
-                      {formatInr(selectedInvoice.balance_due)}
-                    </span>
-                  </p>
-                </div>
-              </div>
-
-              {/* Record Advance, Schedule, Slug & Payment Settlement + Live UPI QR */}
-              <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
-                <p className="font-heading text-sm font-bold text-slate-900">
-                  Payment, Schedule &amp; Settlement
-                </p>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="block text-[11px] font-semibold text-slate-700">
-                      Advance / Paid Amount (₹)
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={advanceInput}
-                      onChange={(e) => setAdvanceInput(e.target.value)}
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs"
-                    />
+              ) : upiModalUri ? (
+                <div className="flex flex-col items-center gap-3 p-4 rounded-xl border border-slate-200 bg-white">
+                  <QrCodePreview
+                    url={upiModalUri}
+                    color="#0F172A"
+                    dotStyle="square"
+                    cornerStyle="square"
+                    size={190}
+                    showLogo={false}
+                  />
+                  <div className="text-center space-y-1">
+                    <p className="font-heading text-sm font-bold text-slate-900">
+                      Scan to Pay {formatInr(upiModalInvoice.balance_due)}
+                    </p>
+                    <p className="font-mono text-xs text-slate-600">
+                      UPI ID: {upiModalProfile.upi_id}
+                    </p>
                   </div>
-                  <div className="space-y-1">
-                    <label className="block text-[11px] font-semibold text-slate-700">
-                      Payment Reference / UTR
-                    </label>
-                    <input
-                      type="text"
-                      value={refInput}
-                      onChange={(e) => setRefInput(e.target.value)}
-                      placeholder="UTR / Cash / Bank Ref"
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="block text-[11px] font-semibold text-slate-700">
-                      Start / Manufacturing Date
-                    </label>
-                    <input
-                      type="date"
-                      value={startInput}
-                      onChange={(e) => setStartInput(e.target.value)}
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="block text-[11px] font-semibold text-slate-700">
-                      Delivery Date
-                    </label>
-                    <input
-                      type="date"
-                      value={deliveryDateInput}
-                      onChange={(e) => setDeliveryDateInput(e.target.value)}
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
-                    />
-                  </div>
-                  <div className="space-y-1 sm:col-span-2">
-                    <label className="block text-[11px] font-semibold text-slate-700">
-                      Linked QR / NFC Slug (Optional)
-                    </label>
-                    <input
-                      type="text"
-                      value={slugInput}
-                      onChange={(e) => setSlugInput(e.target.value)}
-                      placeholder="e.g. sharma-cafe"
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={savingDrawer}
-                    onClick={() => void handleSaveDrawerTracking(selectedInvoice)}
-                    className="px-3.5 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
-                  >
-                    {savingDrawer && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    <span>Save Tracker Update</span>
-                  </button>
-                  {selectedInvoice.payment_status !== "paid" && (
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                     <button
                       type="button"
-                      onClick={() => void handlePaymentChange(selectedInvoice, "paid")}
-                      className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(
+                          `${upiModalProfile.upi_id} (Amount: ${formatInr(
+                            upiModalInvoice.balance_due
+                          )})`
+                        );
+                        showToast("Copied UPI ID & balance due!");
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold inline-flex items-center gap-1.5"
                     >
-                      Mark Fully Paid
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copy UPI &amp; Amount</span>
                     </button>
-                  )}
+                    <button
+                      type="button"
+                      onClick={() => void handleSendWhatsApp(upiModalInvoice)}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>Send via WhatsApp</span>
+                    </button>
+                  </div>
                 </div>
-
-                {/* Live Balance UPI QR */}
-                <div className="pt-2 border-t border-slate-200 flex items-center gap-4">
-                  {selectedInvoice.balance_due <= 0 ? (
-                    <div className="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold inline-flex items-center gap-1.5">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                      <span>Settled — ₹0 Balance Due</span>
-                    </div>
-                  ) : drawerUpiUri ? (
-                    <>
-                      <div className="p-2 bg-white rounded-lg border border-slate-200">
-                        <QrCodePreview
-                          url={drawerUpiUri}
-                          color="#0F172A"
-                          dotStyle="square"
-                          cornerStyle="square"
-                          size={88}
-                          showLogo={false}
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <p className="font-semibold text-slate-900">
-                          Scan to pay {formatInr(selectedInvoice.balance_due)}
-                        </p>
-                        <p className="font-mono text-[11px] text-slate-600">
-                          UPI: {drawerProfile.upi_id}
-                        </p>
-                      </div>
-                    </>
-                  ) : (
-                    <p className="text-[11px] text-slate-500">
-                      Add your UPI ID in the Invoice Maker&apos;s Brand &amp; Payment
-                      tab to generate a live balance-due UPI QR here.
-                    </p>
-                  )}
+              ) : (
+                <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-2.5">
+                  <p className="text-amber-900 font-medium">
+                    No UPI ID is saved in your billing profile yet. Enter it
+                    below to generate live UPI QRs automatically across all
+                    tracker jobs:
+                  </p>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={quickUpiInput}
+                      onChange={(e) => setQuickUpiInput(e.target.value)}
+                      placeholder="yourname@okaxis"
+                      className="flex-1 px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white font-mono text-xs"
+                    />
+                    <button
+                      type="button"
+                      disabled={savingUpi}
+                      onClick={() => void handleQuickSaveUpi()}
+                      className="px-3 py-1.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white font-semibold"
+                    >
+                      {savingUpi ? "Saving..." : "Save UPI"}
+                    </button>
+                  </div>
                 </div>
-              </div>
-
-              {/* WhatsApp Reminder & Invoice Link */}
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => handleSendWhatsApp(selectedInvoice)}
-                  className="px-3.5 py-2 rounded-lg bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold inline-flex items-center gap-1.5"
-                >
-                  <MessageSquare className="w-3.5 h-3.5" />
-                  <span>Send WhatsApp Reminder</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyWhatsApp(selectedInvoice)}
-                  className="px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  <span>Copy Reminder</span>
-                </button>
-                <Link
-                  href={`/bills/new?id=${selectedInvoice.id}&view=invoice`}
-                  className="px-3.5 py-2 rounded-lg bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 ml-auto"
-                >
-                  <span>Open 3-Page Invoice / PDF</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </Link>
-              </div>
+              )}
             </div>
           </div>
         </div>
       )}
-      {mode === "tracker" && showAddDrawer && (
+
+      {/* Unified Add / Edit / Record Payment Drawer */}
+      {mode === "tracker" && drawerInvoice !== undefined && (
         <TrackerAddJobDrawer
+          key={drawerInvoice?.id ?? "new-job"}
           userId={userId}
           brandProfile={brandProfile}
           existingClients={existingClients}
-          onClose={() => setShowAddDrawer(false)}
-          onCreated={(created, source) => {
-            setInvoices((prev) => [created, ...prev]);
+          editingInvoice={drawerInvoice}
+          onClose={() => setDrawerInvoice(undefined)}
+          onSaved={(saved, source, isEdit) => {
+            setInvoices((prev) =>
+              isEdit
+                ? prev.map((i) => (i.id === saved.id ? saved : i))
+                : [saved, ...prev]
+            );
             setStorageMode(source);
-            setShowAddDrawer(false);
+            setDrawerInvoice(undefined);
           }}
         />
       )}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Loader2, Plus, Trash2, UserPlus, X } from "lucide-react";
+import { CheckCircle2, Loader2, Plus, Trash2, UserPlus, X } from "lucide-react";
 import {
   DELIVERY_STATUS_LABELS,
   PAYMENT_STATUS_LABELS,
@@ -41,52 +41,75 @@ interface TrackerAddJobDrawerProps {
   userId: string;
   brandProfile: BillingProfile;
   existingClients: ExistingClientPreset[];
+  editingInvoice?: InvoiceRecord | null;
   onClose: () => void;
-  onCreated: (invoice: InvoiceRecord, source: "supabase" | "local") => void;
+  onSaved: (
+    invoice: InvoiceRecord,
+    source: "supabase" | "local",
+    isEdit: boolean
+  ) => void;
 }
 
 export function TrackerAddJobDrawer({
   userId,
   brandProfile,
   existingClients,
+  editingInvoice,
   onClose,
-  onCreated,
+  onSaved,
 }: TrackerAddJobDrawerProps) {
   const { showToast } = useToast();
+  const isEdit = Boolean(editingInvoice?.id);
   const base = useMemo(
-    () => createEmptyInvoice(brandProfile, generateInvoiceNumber()),
-    [brandProfile]
+    () =>
+      editingInvoice ?? createEmptyInvoice(brandProfile, generateInvoiceNumber()),
+    [editingInvoice, brandProfile]
   );
 
   const [selectedClientKey, setSelectedClientKey] = useState("");
-  const [clientName, setClientName] = useState("");
-  const [clientPhone, setClientPhone] = useState("");
-  const [clientEmail, setClientEmail] = useState("");
-  const [clientAddress, setClientAddress] = useState("");
-  const [clientGstin, setClientGstin] = useState("");
-  const [linkedSlug, setLinkedSlug] = useState("");
+  const [clientName, setClientName] = useState(base.client_name);
+  const [clientPhone, setClientPhone] = useState(base.client_phone);
+  const [clientEmail, setClientEmail] = useState(base.client_email);
+  const [clientAddress, setClientAddress] = useState(base.client_address);
+  const [clientGstin, setClientGstin] = useState(base.client_gstin);
+  const [linkedSlug, setLinkedSlug] = useState(base.linked_card_slug);
 
-  const [serviceChoice, setServiceChoice] = useState<PrimaryServiceFilter>("video_editing");
-  const [projectTitle, setProjectTitle] = useState("");
-  const [items, setItems] = useState<InvoiceItemInput[]>(() => [
-    {
-      sort_order: 0,
-      description: "",
-      service_category: "video_editing",
-      quantity: 1,
-      unit_rate: 0,
-      line_total: 0,
-    },
-  ]);
+  const [serviceChoice, setServiceChoice] = useState<PrimaryServiceFilter>(
+    editingInvoice
+      ? editingInvoice.primary_service_category === "other"
+        ? "mixed"
+        : editingInvoice.primary_service_category
+      : "video_editing"
+  );
+  const [projectTitle, setProjectTitle] = useState(base.project_title);
+  const [items, setItems] = useState<InvoiceItemInput[]>(() =>
+    editingInvoice?.items && editingInvoice.items.length > 0
+      ? editingInvoice.items
+      : [
+          {
+            sort_order: 0,
+            description: "",
+            service_category: "video_editing",
+            quantity: 1,
+            unit_rate: 0,
+            line_total: 0,
+          },
+        ]
+  );
 
-  const [gstEnabled, setGstEnabled] = useState(false);
-  const [gstRate, setGstRate] = useState(18);
-  const [advanceAmount, setAdvanceAmount] = useState(0);
-  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>("unpaid");
-  const [deliveryStatus, setDeliveryStatus] = useState<DeliveryStatus>("pending");
+  const [gstEnabled, setGstEnabled] = useState(base.gst_enabled);
+  const [gstRate, setGstRate] = useState(base.gst_rate || 18);
+  const [advanceAmount, setAdvanceAmount] = useState(base.advance_amount || 0);
+  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>(
+    editingInvoice ? base.payment_status : "unpaid"
+  );
+  const [deliveryStatus, setDeliveryStatus] = useState<DeliveryStatus>(
+    base.delivery_status
+  );
   const [startDate, setStartDate] = useState(base.start_date);
   const [deliveryDate, setDeliveryDate] = useState(base.delivery_date);
-  const [paymentRef, setPaymentRef] = useState("");
+  const [paymentRef, setPaymentRef] = useState(base.payment_reference);
+  const [notes, setNotes] = useState(base.notes);
   const [saving, setSaving] = useState(false);
 
   const computedItems = useMemo(
@@ -100,8 +123,14 @@ export function TrackerAddJobDrawer({
   );
 
   const totals = useMemo(
-    () => computeInvoiceTotals(computedItems, gstEnabled, gstRate, 0),
-    [computedItems, gstEnabled, gstRate]
+    () =>
+      computeInvoiceTotals(
+        computedItems,
+        gstEnabled,
+        gstRate,
+        base.discount_amount || 0
+      ),
+    [computedItems, gstEnabled, gstRate, base.discount_amount]
   );
 
   const paymentSummary = useMemo(
@@ -182,8 +211,8 @@ export function TrackerAddJobDrawer({
     try {
       const payload: InvoiceRecord = {
         ...base,
-        invoice_number: generateInvoiceNumber(),
-        issue_date: startDate || base.issue_date,
+        invoice_number: isEdit ? base.invoice_number : generateInvoiceNumber(),
+        issue_date: isEdit ? base.issue_date : startDate || base.issue_date,
         start_date: startDate,
         due_date: deliveryDate || base.due_date,
         delivery_date: deliveryDate,
@@ -197,18 +226,23 @@ export function TrackerAddJobDrawer({
         primary_service_category: derivedPrimary,
         gst_enabled: gstEnabled,
         gst_rate: gstRate,
-        discount_amount: 0,
+        discount_amount: base.discount_amount || 0,
         ...totals,
         ...paymentSummary,
         status: paymentSummary.payment_status,
         delivery_status: deliveryStatus,
         payment_reference: paymentRef.trim(),
+        notes: notes.trim(),
         brand_snapshot: brandProfile,
       };
 
       const res = await saveInvoice(userId, payload, validItems);
-      showToast(`Added job ${res.invoice.invoice_number} for ${clientName.trim()}.`);
-      onCreated(res.invoice, res.source);
+      showToast(
+        isEdit
+          ? `Updated ${res.invoice.invoice_number} for ${clientName.trim()}.`
+          : `Added job ${res.invoice.invoice_number} for ${clientName.trim()}.`
+      );
+      onSaved(res.invoice, res.source, isEdit);
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : "Failed to save client job.",
@@ -240,10 +274,14 @@ export function TrackerAddJobDrawer({
             </div>
             <div>
               <h2 className="font-heading text-base font-bold text-slate-900">
-                Add Client / Job
+                {isEdit
+                  ? `Record Payment & Edit — ${base.invoice_number}`
+                  : "Add Client / Job"}
               </h2>
               <p className="text-[11px] text-slate-500">
-                Saves directly into Supabase invoices &amp; tracker
+                {isEdit
+                  ? "Update any client detail, line item, schedule, or payment settlement"
+                  : "Saves directly into Supabase invoices & tracker"}
               </p>
             </div>
           </div>
@@ -258,7 +296,7 @@ export function TrackerAddJobDrawer({
         </div>
 
         <div className="p-6 space-y-5 flex-1 text-xs">
-          {existingClients.length > 0 && (
+          {!isEdit && existingClients.length > 0 && (
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
               <label className="block text-[11px] font-semibold text-slate-700">
                 Quick Fill From Existing Client (Optional)
@@ -575,15 +613,36 @@ export function TrackerAddJobDrawer({
           {/* Financials, Statuses & Dates */}
           <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 font-mono">
-              <span>
-                Total: <strong className="text-slate-900">{formatInr(totals.total_amount)}</strong>
-              </span>
-              <span>
-                Balance Due:{" "}
-                <strong className="text-amber-700">
-                  {formatInr(paymentSummary.balance_due)}
-                </strong>
-              </span>
+              <div className="flex flex-wrap items-center gap-4">
+                <span>
+                  Total:{" "}
+                  <strong className="text-slate-900">
+                    {formatInr(totals.total_amount)}
+                  </strong>
+                </span>
+                <span>
+                  Balance Due:{" "}
+                  <strong
+                    className={
+                      paymentSummary.balance_due > 0
+                        ? "text-amber-700"
+                        : "text-emerald-700"
+                    }
+                  >
+                    {formatInr(paymentSummary.balance_due)}
+                  </strong>
+                </span>
+              </div>
+              {paymentSummary.payment_status !== "paid" && (
+                <button
+                  type="button"
+                  onClick={() => handleStatusChange("paid")}
+                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-sans text-[11px] font-semibold inline-flex items-center gap-1"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Mark Fully Paid</span>
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -665,6 +724,18 @@ export function TrackerAddJobDrawer({
                   className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
                 />
               </div>
+              <div className="space-y-1 sm:col-span-2">
+                <label className="block font-semibold text-slate-700">
+                  Notes (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Delivery notes, client instructions, or milestone details"
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -683,7 +754,13 @@ export function TrackerAddJobDrawer({
             className="px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5"
           >
             {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-            <span>{saving ? "Saving..." : "Save Client & Job"}</span>
+            <span>
+              {saving
+                ? "Saving..."
+                : isEdit
+                ? "Save Payment & Changes"
+                : "Save Client & Job"}
+            </span>
           </button>
         </div>
       </form>
