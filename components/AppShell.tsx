@@ -13,6 +13,8 @@ import {
   Nfc,
   Receipt,
   FilePlus2,
+  ClipboardCheck,
+  BarChart3,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
@@ -36,6 +38,8 @@ export function AppShell({
 
   const initials = userEmail.slice(0, 2).toUpperCase() || "TR";
   const isBillingSection = pathname.startsWith("/bills");
+  const isTrackerSection = pathname.startsWith("/tracker");
+  const isInvoiceOrTracker = isBillingSection || isTrackerSection;
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -49,33 +53,57 @@ export function AppShell({
     }
   }
 
-  const cardNavItems = [
+  const navSections = [
     {
-      href: "/dashboard",
-      label: "Dashboard & Cards",
-      icon: LayoutGrid,
-      active: pathname === "/dashboard",
+      title: "QR & NFC Cards",
+      items: [
+        {
+          href: "/dashboard",
+          label: "Dashboard & Cards",
+          icon: LayoutGrid,
+          active: pathname === "/dashboard",
+        },
+        {
+          href: "/cards/new",
+          label: "Create New Card",
+          icon: PlusCircle,
+          active: pathname.startsWith("/cards/new"),
+        },
+      ],
     },
     {
-      href: "/cards/new",
-      label: "Create New Card",
-      icon: PlusCircle,
-      active: pathname.startsWith("/cards/new"),
+      title: "Billing & Invoices",
+      items: [
+        {
+          href: "/bills/new",
+          label: "New Invoice",
+          icon: FilePlus2,
+          active: pathname.startsWith("/bills/new"),
+        },
+        {
+          href: "/bills",
+          label: "All Invoices",
+          icon: Receipt,
+          active: pathname === "/bills",
+        },
+      ],
     },
-  ];
-
-  const billingNavItems = [
     {
-      href: "/bills",
-      label: "Bills & Invoices",
-      icon: Receipt,
-      active: pathname === "/bills",
-    },
-    {
-      href: "/bills/new",
-      label: "New Invoice",
-      icon: FilePlus2,
-      active: pathname.startsWith("/bills/new"),
+      title: "Agency Tracker",
+      items: [
+        {
+          href: "/tracker",
+          label: "Job & Payment Tracker",
+          icon: ClipboardCheck,
+          active: pathname === "/tracker",
+        },
+        {
+          href: "/tracker/sales",
+          label: "Monthly Sales & Services",
+          icon: BarChart3,
+          active: pathname.startsWith("/tracker/sales"),
+        },
+      ],
     },
   ];
 
@@ -124,66 +152,41 @@ export function AppShell({
             </div>
           </div>
 
-          <nav className="flex flex-col gap-4 p-2.5 mt-1">
-            <div>
-              <p className="px-3 pb-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                QR &amp; NFC Cards
-              </p>
-              <div className="flex flex-col gap-1">
-                {cardNavItems.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => setMobileOpen(false)}
-                      className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm transition-all ${
-                        item.active
-                          ? "bg-[#0F172A] text-white font-semibold shadow-xs"
-                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium"
-                      }`}
-                    >
-                      <Icon
-                        className={`w-[18px] h-[18px] ${
-                          item.active ? "text-slate-200" : "text-slate-400"
+          <nav className="flex flex-col gap-3.5 p-2.5 mt-1 overflow-y-auto">
+            {navSections.map((section, idx) => (
+              <div
+                key={section.title}
+                className={idx > 0 ? "pt-3 border-t border-slate-100" : ""}
+              >
+                <p className="px-3 pb-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  {section.title}
+                </p>
+                <div className="flex flex-col gap-1">
+                  {section.items.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        onClick={() => setMobileOpen(false)}
+                        className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm transition-all ${
+                          item.active
+                            ? "bg-[#0F172A] text-white font-semibold shadow-xs"
+                            : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium"
                         }`}
-                      />
-                      <span>{item.label}</span>
-                    </Link>
-                  );
-                })}
+                      >
+                        <Icon
+                          className={`w-[18px] h-[18px] ${
+                            item.active ? "text-slate-200" : "text-slate-400"
+                          }`}
+                        />
+                        <span>{item.label}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-
-            <div className="pt-3 border-t border-slate-100">
-              <p className="px-3 pb-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                Billing &amp; Invoices
-              </p>
-              <div className="flex flex-col gap-1">
-                {billingNavItems.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => setMobileOpen(false)}
-                      className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm transition-all ${
-                        item.active
-                          ? "bg-[#0F172A] text-white font-semibold shadow-xs"
-                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium"
-                      }`}
-                    >
-                      <Icon
-                        className={`w-[18px] h-[18px] ${
-                          item.active ? "text-slate-200" : "text-slate-400"
-                        }`}
-                      />
-                      <span>{item.label}</span>
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
+            ))}
           </nav>
         </div>
 
@@ -244,7 +247,9 @@ export function AppShell({
                   value={searchQuery ?? ""}
                   onChange={(e) => onSearchChange(e.target.value)}
                   placeholder={
-                    isBillingSection
+                    isTrackerSection
+                      ? "Search client, invoice #, or QR slug..."
+                      : isBillingSection
                       ? "Search invoice #, client, or project..."
                       : "Search business name, slug, or phone..."
                   }
@@ -256,7 +261,11 @@ export function AppShell({
                 <span>TapReview Manager</span>
                 <span className="text-slate-300">/</span>
                 <span className="text-slate-800 font-semibold">
-                  {isBillingSection ? "Billing & Invoices" : "QR & NFC Studio"}
+                  {isTrackerSection
+                    ? "Agency Tracker"
+                    : isBillingSection
+                    ? "Billing & Invoices"
+                    : "QR & NFC Studio"}
                 </span>
               </div>
             )}
@@ -270,15 +279,15 @@ export function AppShell({
               </span>
             </div>
             <Link
-              href={isBillingSection ? "/bills/new" : "/cards/new"}
+              href={isInvoiceOrTracker ? "/bills/new" : "/cards/new"}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-colors"
             >
-              {isBillingSection ? (
+              {isInvoiceOrTracker ? (
                 <FilePlus2 className="w-3.5 h-3.5" />
               ) : (
                 <PlusCircle className="w-3.5 h-3.5" />
               )}
-              <span>{isBillingSection ? "New Invoice" : "New Card"}</span>
+              <span>{isInvoiceOrTracker ? "New Invoice" : "New Card"}</span>
             </Link>
           </div>
         </header>

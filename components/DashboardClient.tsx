@@ -611,16 +611,22 @@ export function DashboardClient({
             </div>
             <div className="flex items-center gap-2">
               <Link
-                href="/bills"
+                href="/tracker"
                 className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition-colors"
               >
-                Monthly Breakdown
+                Job Tracker
+              </Link>
+              <Link
+                href="/tracker/sales"
+                className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold transition-colors"
+              >
+                Monthly Sales
               </Link>
               <Link
                 href="/bills/new"
                 className="px-3 py-1.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
               >
-                + Generate Bill
+                + New Invoice
               </Link>
             </div>
           </div>

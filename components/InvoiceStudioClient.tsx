@@ -20,11 +20,9 @@ import {
   Save,
 } from "lucide-react";
 import {
-  DELIVERY_STATUS_LABELS,
   EMPTY_BILLING_PROFILE,
   PAYMENT_STATUS_LABELS,
   QUICK_SERVICE_PRESETS,
-  SERVICE_CATEGORY_LABELS,
   buildWhatsAppSummary,
   computeInvoiceTotals,
   computeLineTotal,
@@ -33,13 +31,12 @@ import {
   derivePrimaryServiceCategory,
   formatInr,
   generateInvoiceNumber,
+  inferServiceCategory,
   type BillingProfile,
-  type DeliveryStatus,
   type InvoiceDocType,
   type InvoiceItemInput,
   type InvoiceRecord,
   type PaymentStatus,
-  type ServiceCategory,
 } from "@/lib/billing";
 import {
   loadBillingProfile,
@@ -58,7 +55,6 @@ interface InvoiceStudioClientProps {
   editId?: string;
   initialViewMode?: "edit" | "invoice";
   initialInvoiceNumber: string;
-  cardSlugs: { slug: string; business_name: string }[];
 }
 
 type EditorTab = "client" | "items" | "brand";
@@ -72,7 +68,6 @@ export function InvoiceStudioClient({
   editId,
   initialViewMode = "edit",
   initialInvoiceNumber,
-  cardSlugs,
 }: InvoiceStudioClientProps) {
   const router = useRouter();
   const { showToast } = useToast();
@@ -450,8 +445,8 @@ export function InvoiceStudioClient({
                 <div className="border-b border-slate-200 px-4 pt-3 flex flex-wrap gap-2 bg-slate-50/70">
                   {(
                     [
-                      { id: "client", label: "1. Client, Dates & Status", icon: FileSpreadsheet },
-                      { id: "items", label: "2. Services, Advance & UPI QR", icon: ListChecks },
+                      { id: "client", label: "1. Invoice & Client", icon: FileSpreadsheet },
+                      { id: "items", label: "2. Services, Tax & UPI QR", icon: ListChecks },
                       { id: "brand", label: "3. Brand & Payment", icon: Building2 },
                     ] as const
                   ).map((tab) => {
@@ -515,19 +510,16 @@ export function InvoiceStudioClient({
 
                       <div className="space-y-1.5">
                         <label className="block text-xs font-semibold text-slate-800">
-                          Delivery / Manufacturing Status
+                          Status
                         </label>
                         <select
-                          value={invoice.delivery_status}
+                          value={liveInvoice.payment_status}
                           onChange={(e) =>
-                            setInvoice((p) => ({
-                              ...p,
-                              delivery_status: e.target.value as DeliveryStatus,
-                            }))
+                            handlePaymentStatusChange(e.target.value as PaymentStatus)
                           }
                           className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-900"
                         >
-                          {Object.entries(DELIVERY_STATUS_LABELS).map(([k, label]) => (
+                          {Object.entries(PAYMENT_STATUS_LABELS).map(([k, label]) => (
                             <option key={k} value={k}>
                               {label}
                             </option>
@@ -551,13 +543,17 @@ export function InvoiceStudioClient({
 
                       <div className="space-y-1.5">
                         <label className="block text-xs font-semibold text-slate-800">
-                          Start / Manufacturing Date
+                          Due Date
                         </label>
                         <input
                           type="date"
-                          value={invoice.start_date}
+                          value={invoice.due_date}
                           onChange={(e) =>
-                            setInvoice((p) => ({ ...p, start_date: e.target.value }))
+                            setInvoice((p) => ({
+                              ...p,
+                              due_date: e.target.value,
+                              delivery_date: p.id ? p.delivery_date : e.target.value,
+                            }))
                           }
                           className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
                         />
@@ -565,18 +561,15 @@ export function InvoiceStudioClient({
 
                       <div className="space-y-1.5">
                         <label className="block text-xs font-semibold text-slate-800">
-                          Delivery / Due Date
+                          Project Title
                         </label>
                         <input
-                          type="date"
-                          value={invoice.delivery_date}
+                          type="text"
+                          value={invoice.project_title}
                           onChange={(e) =>
-                            setInvoice((p) => ({
-                              ...p,
-                              delivery_date: e.target.value,
-                              due_date: e.target.value,
-                            }))
+                            setInvoice((p) => ({ ...p, project_title: e.target.value }))
                           }
+                          placeholder="e.g. Website, Menu & NFC Package"
                           className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
                         />
                       </div>
@@ -628,22 +621,7 @@ export function InvoiceStudioClient({
 
                       <div className="space-y-1.5">
                         <label className="block text-xs font-semibold text-slate-800">
-                          Project Title
-                        </label>
-                        <input
-                          type="text"
-                          value={invoice.project_title}
-                          onChange={(e) =>
-                            setInvoice((p) => ({ ...p, project_title: e.target.value }))
-                          }
-                          placeholder="e.g. Website, Menu & NFC Package"
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
-                        />
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold text-slate-800">
-                          Client Address &amp; GSTIN
+                          Client Address
                         </label>
                         <input
                           type="text"
@@ -658,25 +636,20 @@ export function InvoiceStudioClient({
 
                       <div className="space-y-1.5">
                         <label className="block text-xs font-semibold text-slate-800">
-                          Linked QR/NFC Slug (Optional)
+                          Client GSTIN (Optional)
                         </label>
-                        <select
-                          value={invoice.linked_card_slug}
+                        <input
+                          type="text"
+                          value={invoice.client_gstin}
                           onChange={(e) =>
                             setInvoice((p) => ({
                               ...p,
-                              linked_card_slug: e.target.value,
+                              client_gstin: e.target.value.toUpperCase(),
                             }))
                           }
+                          placeholder="Optional GSTIN"
                           className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 font-mono text-xs text-slate-900"
-                        >
-                          <option value="">None</option>
-                          {cardSlugs.map((c) => (
-                            <option key={c.slug} value={c.slug}>
-                              /{c.slug} — {c.business_name}
-                            </option>
-                          ))}
-                        </select>
+                        />
                       </div>
                     </div>
                   )}
@@ -707,35 +680,21 @@ export function InvoiceStudioClient({
                             key={idx}
                             className="grid grid-cols-12 gap-2 items-center p-2.5 rounded-lg bg-slate-50 border border-slate-200"
                           >
-                            <div className="col-span-12 sm:col-span-3">
-                              <select
-                                aria-label="Service category"
-                                value={item.service_category}
-                                onChange={(e) =>
-                                  updateItem(idx, {
-                                    service_category: e.target.value as ServiceCategory,
-                                  })
-                                }
-                                className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs text-slate-800"
-                              >
-                                {Object.entries(SERVICE_CATEGORY_LABELS).map(
-                                  ([val, lbl]) => (
-                                    <option key={val} value={val}>
-                                      {lbl}
-                                    </option>
-                                  )
-                                )}
-                              </select>
-                            </div>
-
-                            <div className="col-span-12 sm:col-span-4">
+                            <div className="col-span-12 sm:col-span-7">
                               <input
                                 type="text"
                                 value={item.description}
-                                onChange={(e) =>
-                                  updateItem(idx, { description: e.target.value })
-                                }
-                                placeholder="Service description (e.g. Menu Design)"
+                                onChange={(e) => {
+                                  const description = e.target.value;
+                                  updateItem(idx, {
+                                    description,
+                                    service_category: inferServiceCategory(
+                                      description,
+                                      item.service_category
+                                    ),
+                                  });
+                                }}
+                                placeholder="Service description (e.g. Menu Design, Reel Edit, NFC Card)"
                                 className="w-full px-2.5 py-1.5 rounded-md border border-slate-300 bg-white text-xs text-slate-900"
                               />
                             </div>
@@ -954,39 +913,19 @@ export function InvoiceStudioClient({
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="space-y-1.5">
-                          <label className="block text-xs font-semibold text-slate-800">
-                            Payment Reference / UTR (Optional)
-                          </label>
-                          <input
-                            type="text"
-                            value={invoice.payment_reference}
-                            onChange={(e) =>
-                              setInvoice((p) => ({
-                                ...p,
-                                payment_reference: e.target.value,
-                              }))
-                            }
-                            placeholder="e.g. UPI Ref #432198765"
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 font-mono text-xs text-slate-900"
-                          />
-                        </div>
-
-                        <div className="space-y-1.5">
-                          <label className="block text-xs font-semibold text-slate-800">
-                            Extra Invoice Notes (Optional)
-                          </label>
-                          <input
-                            type="text"
-                            value={invoice.notes}
-                            onChange={(e) =>
-                              setInvoice((p) => ({ ...p, notes: e.target.value }))
-                            }
-                            placeholder="e.g. All deliverables shared digitally via Google Drive."
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
-                          />
-                        </div>
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-semibold text-slate-800">
+                          Extra Invoice Notes (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          value={invoice.notes}
+                          onChange={(e) =>
+                            setInvoice((p) => ({ ...p, notes: e.target.value }))
+                          }
+                          placeholder="e.g. All deliverables shared digitally via Google Drive."
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs text-slate-900"
+                        />
                       </div>
                     </div>
                   )}

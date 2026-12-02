@@ -18,6 +18,8 @@ import {
   Eye,
   X,
   MessageSquare,
+  ClipboardCheck,
+  Pencil,
 } from "lucide-react";
 import {
   DELIVERY_STATUS_LABELS,
@@ -29,6 +31,7 @@ import {
   buildWhatsAppSummary,
   computeMonthlySalesBreakdown,
   computePaymentSummary,
+  computeServicePendingSummary,
   formatInr,
   formatInvoiceDate,
   type BillingProfile,
@@ -47,9 +50,13 @@ import { AppShell } from "./AppShell";
 import { QrCodePreview } from "./QrCodePreview";
 import { useToast } from "./ToastProvider";
 
+export type BillsViewMode = "invoices" | "tracker" | "sales";
+
 interface BillsListClientProps {
   userId: string;
   userEmail: string;
+  mode?: BillsViewMode;
+  initialCategory?: PrimaryServiceFilter;
 }
 
 const PAYMENT_STYLES: Record<PaymentStatus, string> = {
@@ -67,7 +74,12 @@ const DELIVERY_STYLES: Record<DeliveryStatus, string> = {
   completed: "bg-slate-100 text-slate-800 border-slate-300",
 };
 
-export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
+export function BillsListClient({
+  userId,
+  userEmail,
+  mode = "tracker",
+  initialCategory,
+}: BillsListClientProps) {
   const { showToast } = useToast();
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
   const [brandProfile, setBrandProfile] = useState<BillingProfile>(
@@ -79,7 +91,9 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
   const [search, setSearch] = useState("");
   const [paymentFilter, setPaymentFilter] = useState<"all" | PaymentStatus>("all");
   const [deliveryFilter, setDeliveryFilter] = useState<"all" | DeliveryStatus>("all");
-  const [categoryFilter, setCategoryFilter] = useState<"all" | PrimaryServiceFilter>("all");
+  const [categoryFilter, setCategoryFilter] = useState<"all" | PrimaryServiceFilter>(
+    initialCategory ?? "all"
+  );
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -87,6 +101,9 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [advanceInput, setAdvanceInput] = useState<string>("");
   const [refInput, setRefInput] = useState<string>("");
+  const [startInput, setStartInput] = useState<string>("");
+  const [deliveryDateInput, setDeliveryDateInput] = useState<string>("");
+  const [slugInput, setSlugInput] = useState<string>("");
   const [savingDrawer, setSavingDrawer] = useState(false);
 
   useEffect(() => {
@@ -116,6 +133,9 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
     setSelectedId(inv.id ?? null);
     setAdvanceInput(String(inv.advance_amount ?? 0));
     setRefInput(inv.payment_reference ?? "");
+    setStartInput(inv.start_date ?? "");
+    setDeliveryDateInput(inv.delivery_date ?? "");
+    setSlugInput(inv.linked_card_slug ?? "");
   }
 
   useEffect(() => {
@@ -147,16 +167,31 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
     [invoices]
   );
 
+  const servicePending = useMemo(
+    () => computeServicePendingSummary(invoices),
+    [invoices]
+  );
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return invoices.filter((inv) => {
       if (paymentFilter !== "all" && inv.payment_status !== paymentFilter) return false;
-      if (deliveryFilter !== "all" && inv.delivery_status !== deliveryFilter) return false;
-      if (categoryFilter !== "all" && inv.primary_service_category !== categoryFilter) {
-        return false;
+      if (mode === "tracker") {
+        if (deliveryFilter !== "all" && inv.delivery_status !== deliveryFilter) {
+          return false;
+        }
+        if (
+          categoryFilter !== "all" &&
+          inv.primary_service_category !== categoryFilter
+        ) {
+          return false;
+        }
       }
 
-      const refDate = inv.delivery_date || inv.start_date || inv.issue_date || "";
+      const refDate =
+        mode === "tracker"
+          ? inv.delivery_date || inv.start_date || inv.issue_date || ""
+          : inv.issue_date || "";
       if (dateFrom && refDate && refDate < dateFrom) return false;
       if (dateTo && refDate && refDate > dateTo) return false;
 
@@ -165,10 +200,21 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
         inv.invoice_number.toLowerCase().includes(q) ||
         inv.client_name.toLowerCase().includes(q) ||
         inv.client_phone.toLowerCase().includes(q) ||
+        inv.client_email.toLowerCase().includes(q) ||
+        inv.linked_card_slug.toLowerCase().includes(q) ||
         inv.project_title.toLowerCase().includes(q)
       );
     });
-  }, [invoices, search, paymentFilter, deliveryFilter, categoryFilter, dateFrom, dateTo]);
+  }, [
+    invoices,
+    mode,
+    search,
+    paymentFilter,
+    deliveryFilter,
+    categoryFilter,
+    dateFrom,
+    dateTo,
+  ]);
 
   async function handlePaymentChange(inv: InvoiceRecord, next: PaymentStatus) {
     if (!inv.id) return;
@@ -195,7 +241,7 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
     showToast(`Updated ${inv.invoice_number} payment to ${PAYMENT_STATUS_LABELS[next]}.`);
   }
 
-  async function handleRecordAdvance(inv: InvoiceRecord) {
+  async function handleSaveDrawerTracking(inv: InvoiceRecord) {
     if (!inv.id) return;
     const parsedAdvance = Number(advanceInput) || 0;
     const summary = computePaymentSummary(inv.total_amount, parsedAdvance);
@@ -204,6 +250,9 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
       balance_due: summary.balance_due,
       payment_status: summary.payment_status,
       payment_reference: refInput.trim(),
+      start_date: startInput,
+      delivery_date: deliveryDateInput,
+      linked_card_slug: slugInput.trim(),
     };
 
     setSavingDrawer(true);
@@ -215,7 +264,7 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
       );
       await updateInvoiceTracking(userId, inv, patch);
       showToast(
-        `Saved payment update for ${inv.invoice_number} (Due: ${formatInr(
+        `Saved tracker update for ${inv.invoice_number} (Due: ${formatInr(
           summary.balance_due
         )}).`
       );
@@ -294,18 +343,40 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
       })
     : null;
 
+  const headerMeta =
+    mode === "invoices"
+      ? {
+          badge: "Billing & Invoices",
+          title: "All Invoices",
+          subtitle:
+            "Create, browse, edit, and print standalone 3-page PDF client invoices.",
+        }
+      : mode === "sales"
+      ? {
+          badge: "Agency Tracker",
+          title: "Monthly Sales & Services",
+          subtitle:
+            "Automatic monthly revenue, collected payments, pending balances, and service category breakdown.",
+        }
+      : {
+          badge: "Agency Tracker",
+          title: "Job & Payment Tracker",
+          subtitle:
+            "Track every client order A–Z from onboarding and manufacturing dates through advance payments and UPI balance settlement.",
+        };
+
   return (
     <AppShell
       userEmail={userEmail}
-      searchQuery={search}
-      onSearchChange={setSearch}
+      searchQuery={mode === "sales" ? undefined : search}
+      onSearchChange={mode === "sales" ? undefined : setSearch}
     >
       <div className="p-4 sm:p-6 max-w-[1540px] mx-auto space-y-5">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pt-1">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <span className="px-2 py-0.5 rounded border border-slate-200 bg-white text-slate-700 font-mono text-[10px] font-semibold uppercase tracking-wide">
-                A–Z Agency Tracker
+                {headerMeta.badge}
               </span>
               <span className="text-slate-500 text-xs flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
@@ -313,22 +384,40 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
               </span>
             </div>
             <h1 className="font-heading text-2xl sm:text-[26px] font-bold text-slate-900 tracking-tight">
-              Client Tracker &amp; Monthly Sales Hub
+              {headerMeta.title}
             </h1>
             <p className="text-sm text-slate-500 max-w-2xl">
-              Track every project from client onboarding and manufacturing dates
-              through advance payments, UPI balance collection, and monthly
-              service earnings.
+              {headerMeta.subtitle}
             </p>
           </div>
 
-          <Link
-            href="/bills/new"
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-all shrink-0"
-          >
-            <FilePlus2 className="w-4 h-4" />
-            <span>Open Invoice Maker</span>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {mode === "tracker" && (
+              <Link
+                href="/tracker/sales"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-all"
+              >
+                <BarChart3 className="w-4 h-4" />
+                <span>Monthly Sales &amp; Services</span>
+              </Link>
+            )}
+            {mode === "sales" && (
+              <Link
+                href="/tracker"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-all"
+              >
+                <ClipboardCheck className="w-4 h-4" />
+                <span>Job &amp; Payment Tracker</span>
+              </Link>
+            )}
+            <Link
+              href="/bills/new"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold shadow-xs transition-all"
+            >
+              <FilePlus2 className="w-4 h-4" />
+              <span>New Invoice</span>
+            </Link>
+          </div>
         </div>
 
         {storageMode === "local" && (
@@ -411,7 +500,8 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
           </div>
         </div>
 
-        {/* Invoices Table + Multi-Filter Bar */}
+        {/* Invoices / Tracker Table + Filter Bar */}
+        {mode !== "sales" && (
         <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
           <div className="p-3.5 border-b border-slate-200 flex flex-wrap items-center gap-2.5">
             <div className="relative flex-1 min-w-[200px] max-w-xs">
@@ -420,7 +510,11 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search invoice #, client, phone..."
+                placeholder={
+                  mode === "tracker"
+                    ? "Search invoice #, client, slug..."
+                    : "Search invoice #, client, project..."
+                }
                 className="w-full pl-8 pr-3 py-1.5 bg-slate-50 rounded-lg text-xs text-slate-900 placeholder:text-slate-400 border border-slate-200 focus:bg-white focus:border-[#2563EB] focus:outline-none"
               />
             </div>
@@ -439,40 +533,44 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
               <option value="overdue">Overdue</option>
             </select>
 
-            <select
-              aria-label="Filter by delivery status"
-              value={deliveryFilter}
-              onChange={(e) => setDeliveryFilter(e.target.value as "all" | DeliveryStatus)}
-              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700"
-            >
-              <option value="all">Work/Delivery: All</option>
-              <option value="pending">Pending</option>
-              <option value="in_progress">In Progress / Manufacturing</option>
-              <option value="delivered">Delivered</option>
-              <option value="completed">Completed</option>
-            </select>
+            {mode === "tracker" && (
+              <>
+                <select
+                  aria-label="Filter by delivery status"
+                  value={deliveryFilter}
+                  onChange={(e) => setDeliveryFilter(e.target.value as "all" | DeliveryStatus)}
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700"
+                >
+                  <option value="all">Work/Delivery: All</option>
+                  <option value="pending">Pending</option>
+                  <option value="in_progress">In Progress / Manufacturing</option>
+                  <option value="delivered">Delivered</option>
+                  <option value="completed">Completed</option>
+                </select>
 
-            <select
-              aria-label="Filter by service category"
-              value={categoryFilter}
-              onChange={(e) =>
-                setCategoryFilter(e.target.value as "all" | PrimaryServiceFilter)
-              }
-              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700"
-            >
-              <option value="all">Service: All</option>
-              <option value="video_editing">Video Editing</option>
-              <option value="web_menu">Websites &amp; Menus</option>
-              <option value="qr_nfc">QR &amp; NFC Cards</option>
-              <option value="branding">Brand &amp; Print</option>
-              <option value="mixed">Mixed Services</option>
-            </select>
+                <select
+                  aria-label="Filter by service category"
+                  value={categoryFilter}
+                  onChange={(e) =>
+                    setCategoryFilter(e.target.value as "all" | PrimaryServiceFilter)
+                  }
+                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700"
+                >
+                  <option value="all">Service: All</option>
+                  <option value="video_editing">Video Editing</option>
+                  <option value="web_menu">Websites &amp; Menus</option>
+                  <option value="qr_nfc">QR &amp; NFC Cards</option>
+                  <option value="branding">Brand &amp; Print</option>
+                  <option value="mixed">Mixed Services</option>
+                </select>
+              </>
+            )}
 
             <div className="flex items-center gap-1.5 text-xs text-slate-500">
               <span>Date:</span>
               <input
                 type="date"
-                aria-label="Filter start or delivery date from"
+                aria-label="Filter date from"
                 value={dateFrom}
                 onChange={(e) => setDateFrom(e.target.value)}
                 className="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700"
@@ -480,7 +578,7 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
               <span>–</span>
               <input
                 type="date"
-                aria-label="Filter start or delivery date to"
+                aria-label="Filter date to"
                 value={dateTo}
                 onChange={(e) => setDateTo(e.target.value)}
                 className="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700"
@@ -491,7 +589,9 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
           {loading ? (
             <div className="py-16 flex items-center justify-center gap-2 text-xs text-slate-500">
               <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Loading tracker records...</span>
+              <span>
+                {mode === "tracker" ? "Loading tracker records..." : "Loading invoices..."}
+              </span>
             </div>
           ) : filtered.length === 0 ? (
             <div className="py-16 px-6 text-center space-y-3">
@@ -501,12 +601,13 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
               <div className="space-y-1">
                 <h2 className="font-heading text-base font-bold text-slate-900">
                   {invoices.length === 0
-                    ? "No invoices tracked yet"
+                    ? "No invoices saved yet"
                     : "No matching records"}
                 </h2>
                 <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                  Generate your first bill in the Invoice Maker to start tracking
-                  payments, delivery schedules, and monthly sales.
+                  {mode === "tracker"
+                    ? "Generate a bill in the Invoice Maker to start tracking jobs, advance payments, and deliveries."
+                    : "Create your first 3-page PDF invoice in the Invoice Maker."}
                 </p>
               </div>
               <Link
@@ -514,7 +615,7 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
               >
                 <FilePlus2 className="w-4 h-4" />
-                <span>Generate First Bill</span>
+                <span>Create New Invoice</span>
               </Link>
             </div>
           ) : (
@@ -523,11 +624,15 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
                 <thead>
                   <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-mono text-[11px] uppercase tracking-wider">
                     <th className="py-2.5 px-4 font-semibold">Invoice #</th>
-                    <th className="py-2.5 px-4 font-semibold">Client &amp; Service</th>
+                    <th className="py-2.5 px-4 font-semibold">
+                      {mode === "tracker" ? "Client & Service" : "Client & Project"}
+                    </th>
                     <th className="py-2.5 px-4 font-semibold">Dates</th>
                     <th className="py-2.5 px-4 text-right font-semibold">Amount / Due</th>
                     <th className="py-2.5 px-4 text-center font-semibold">Payment</th>
-                    <th className="py-2.5 px-4 text-center font-semibold">Work / Delivery</th>
+                    {mode === "tracker" && (
+                      <th className="py-2.5 px-4 text-center font-semibold">Work / Delivery</th>
+                    )}
                     <th className="py-2.5 px-4 text-right font-semibold">Actions</th>
                   </tr>
                 </thead>
@@ -535,13 +640,22 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
                   {filtered.map((inv) => (
                     <tr key={inv.id} className="hover:bg-slate-50/70 transition-colors">
                       <td className="py-3 px-4">
-                        <button
-                          type="button"
-                          onClick={() => openDetailDrawer(inv)}
-                          className="font-mono text-xs font-bold text-[#2563EB] hover:underline text-left"
-                        >
-                          {inv.invoice_number}
-                        </button>
+                        {mode === "tracker" ? (
+                          <button
+                            type="button"
+                            onClick={() => openDetailDrawer(inv)}
+                            className="font-mono text-xs font-bold text-[#2563EB] hover:underline text-left"
+                          >
+                            {inv.invoice_number}
+                          </button>
+                        ) : (
+                          <Link
+                            href={`/bills/new?id=${inv.id}&view=invoice`}
+                            className="font-mono text-xs font-bold text-[#2563EB] hover:underline"
+                          >
+                            {inv.invoice_number}
+                          </Link>
+                        )}
                         <div>
                           <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[9px] text-slate-600 font-semibold">
                             {inv.doc_type}
@@ -552,23 +666,35 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
                         <p className="text-[13px] font-semibold text-slate-900">
                           {inv.client_name}
                         </p>
-                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                          <span className="px-1.5 py-0.5 rounded bg-blue-50 border border-blue-100 text-[#2563EB] text-[10px] font-semibold">
-                            {PRIMARY_CATEGORY_LABELS[inv.primary_service_category]}
-                          </span>
-                          {inv.linked_card_slug && (
-                            <span className="font-mono text-[10px] text-slate-500">
-                              /{inv.linked_card_slug}
+                        {mode === "tracker" ? (
+                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                            <span className="px-1.5 py-0.5 rounded bg-blue-50 border border-blue-100 text-[#2563EB] text-[10px] font-semibold">
+                              {PRIMARY_CATEGORY_LABELS[inv.primary_service_category]}
                             </span>
-                          )}
-                        </div>
+                            {inv.linked_card_slug && (
+                              <span className="font-mono text-[10px] text-slate-500">
+                                /{inv.linked_card_slug}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <p className="text-[11px] text-slate-500 truncate max-w-[240px]">
+                            {inv.project_title || inv.client_phone || inv.client_email || "—"}
+                          </p>
+                        )}
                       </td>
                       <td className="py-3 px-4 font-mono text-[11px] text-slate-600 whitespace-nowrap">
                         <p>Issued: {formatInvoiceDate(inv.issue_date)}</p>
-                        {(inv.start_date || inv.delivery_date) && (
+                        {mode === "tracker" ? (
+                          (inv.start_date || inv.delivery_date) && (
+                            <p className="text-slate-400">
+                              {formatInvoiceDate(inv.start_date)} →{" "}
+                              {formatInvoiceDate(inv.delivery_date)}
+                            </p>
+                          )
+                        ) : (
                           <p className="text-slate-400">
-                            {formatInvoiceDate(inv.start_date)} →{" "}
-                            {formatInvoiceDate(inv.delivery_date)}
+                            Due: {formatInvoiceDate(inv.due_date)}
                           </p>
                         )}
                       </td>
@@ -590,79 +716,114 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
                         </p>
                       </td>
                       <td className="py-3 px-4 text-center">
-                        <select
-                          aria-label={`Payment status for ${inv.invoice_number}`}
-                          value={inv.payment_status}
-                          onChange={(e) =>
-                            void handlePaymentChange(
-                              inv,
-                              e.target.value as PaymentStatus
-                            )
-                          }
-                          className={`px-2 py-1 rounded-full border font-mono text-[11px] font-semibold cursor-pointer focus:outline-none ${
-                            PAYMENT_STYLES[inv.payment_status]
-                          }`}
-                        >
-                          {Object.entries(PAYMENT_STATUS_LABELS).map(([k, lbl]) => (
-                            <option key={k} value={k}>
-                              {lbl}
-                            </option>
-                          ))}
-                        </select>
+                        {mode === "tracker" ? (
+                          <select
+                            aria-label={`Payment status for ${inv.invoice_number}`}
+                            value={inv.payment_status}
+                            onChange={(e) =>
+                              void handlePaymentChange(
+                                inv,
+                                e.target.value as PaymentStatus
+                              )
+                            }
+                            className={`px-2 py-1 rounded-full border font-mono text-[11px] font-semibold cursor-pointer focus:outline-none ${
+                              PAYMENT_STYLES[inv.payment_status]
+                            }`}
+                          >
+                            {Object.entries(PAYMENT_STATUS_LABELS).map(([k, lbl]) => (
+                              <option key={k} value={k}>
+                                {lbl}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span
+                            className={`inline-block px-2.5 py-0.5 rounded-full border font-mono text-[11px] font-semibold ${
+                              PAYMENT_STYLES[inv.payment_status]
+                            }`}
+                          >
+                            {PAYMENT_STATUS_LABELS[inv.payment_status]}
+                          </span>
+                        )}
                       </td>
-                      <td className="py-3 px-4 text-center">
-                        <select
-                          aria-label={`Delivery status for ${inv.invoice_number}`}
-                          value={inv.delivery_status}
-                          onChange={(e) =>
-                            void handleDeliveryChange(
-                              inv,
-                              e.target.value as DeliveryStatus
-                            )
-                          }
-                          className={`px-2 py-1 rounded-full border font-mono text-[11px] font-semibold cursor-pointer focus:outline-none ${
-                            DELIVERY_STYLES[inv.delivery_status]
-                          }`}
-                        >
-                          {Object.entries(DELIVERY_STATUS_LABELS).map(([k, lbl]) => (
-                            <option key={k} value={k}>
-                              {lbl}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
+                      {mode === "tracker" && (
+                        <td className="py-3 px-4 text-center">
+                          <select
+                            aria-label={`Delivery status for ${inv.invoice_number}`}
+                            value={inv.delivery_status}
+                            onChange={(e) =>
+                              void handleDeliveryChange(
+                                inv,
+                                e.target.value as DeliveryStatus
+                              )
+                            }
+                            className={`px-2 py-1 rounded-full border font-mono text-[11px] font-semibold cursor-pointer focus:outline-none ${
+                              DELIVERY_STYLES[inv.delivery_status]
+                            }`}
+                          >
+                            {Object.entries(DELIVERY_STATUS_LABELS).map(([k, lbl]) => (
+                              <option key={k} value={k}>
+                                {lbl}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                      )}
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => openDetailDrawer(inv)}
-                            title="Open A-to-Z Tracker Details"
-                            className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
-                          >
-                            <Eye className="w-3 h-3" />
-                            <span>Details</span>
-                          </button>
-                          {inv.payment_status !== "paid" && (
-                            <button
-                              type="button"
-                              onClick={() => void handlePaymentChange(inv, "paid")}
-                              title="Mark Fully Paid"
-                              className="px-2 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-semibold transition-colors"
-                            >
-                              Mark Paid
-                            </button>
+                          {mode === "tracker" ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openDetailDrawer(inv)}
+                                title="Open A-to-Z Tracker Details"
+                                className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
+                              >
+                                <Eye className="w-3 h-3" />
+                                <span>Details</span>
+                              </button>
+                              {inv.payment_status !== "paid" && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handlePaymentChange(inv, "paid")}
+                                  title="Mark Fully Paid"
+                                  className="px-2 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-semibold transition-colors"
+                                >
+                                  Mark Paid
+                                </button>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              <Link
+                                href={`/bills/new?id=${inv.id}&view=invoice`}
+                                className="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
+                              >
+                                <Eye className="w-3 h-3" />
+                                <span>View PDF</span>
+                              </Link>
+                              <Link
+                                href={`/bills/new?id=${inv.id}`}
+                                title="Edit Invoice"
+                                className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </Link>
+                            </>
                           )}
-                          <Link
-                            href={`/bills/new?id=${inv.id}&view=invoice`}
-                            title="View 3-Page PDF"
-                            className="p-1.5 rounded-md text-slate-500 hover:text-[#2563EB] hover:bg-blue-50 transition-colors"
-                          >
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          </Link>
+                          {mode === "tracker" && (
+                            <Link
+                              href={`/bills/new?id=${inv.id}&view=invoice`}
+                              title="View 3-Page PDF"
+                              className="p-1.5 rounded-md text-slate-500 hover:text-[#2563EB] hover:bg-blue-50 transition-colors"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </Link>
+                          )}
                           <button
                             type="button"
                             onClick={() => void handleCopyWhatsApp(inv)}
-                            title="Copy WhatsApp Reminder"
+                            title="Copy WhatsApp Summary"
                             className="p-1.5 rounded-md text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors"
                           >
                             <Copy className="w-3.5 h-3.5" />
@@ -689,83 +850,158 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
             </div>
           )}
         </div>
+        )}
 
-        {/* Dedicated Monthly Sales & Service Breakdown Section */}
-        <section className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-100 text-[#2563EB] flex items-center justify-center">
-                <BarChart3 className="w-4 h-4" />
+        {/* Pending Jobs by Service Category + Monthly Sales Breakdown (/tracker/sales) */}
+        {mode === "sales" && (
+          <>
+            <section className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-heading text-base font-bold text-slate-900">
+                    Pending Jobs by Service Category
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Active workload, remaining balances, and next scheduled delivery dates
+                  </p>
+                </div>
+                <Link
+                  href="/tracker"
+                  className="text-xs font-semibold text-[#2563EB] hover:underline"
+                >
+                  View all in Job Tracker →
+                </Link>
               </div>
-              <div>
-                <h2 className="font-heading text-base font-bold text-slate-900">
-                  Monthly Sales &amp; Service Breakdown
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Aggregated automatically from saved invoices and line items
-                </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {(
+                  [
+                    { key: "video_editing", label: "Video Editing" },
+                    { key: "web_menu", label: "Websites & Menus" },
+                    { key: "qr_nfc", label: "QR & NFC Cards" },
+                    { key: "mixed", label: "Mixed Services" },
+                  ] as const
+                ).map((cat) => {
+                  const row = servicePending[cat.key];
+                  return (
+                    <Link
+                      key={cat.key}
+                      href={`/tracker?category=${cat.key}`}
+                      className="p-3.5 rounded-lg bg-slate-50 hover:bg-slate-100/80 border border-slate-200 flex flex-col justify-between gap-1.5 transition-colors"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-slate-800">
+                          {cat.label}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 font-mono text-[10px] font-semibold text-slate-700">
+                          {row.activeCount} active
+                        </span>
+                      </div>
+                      <p className="font-mono text-xs text-slate-500">
+                        Pending due:{" "}
+                        <strong className="text-slate-900">
+                          {formatInr(row.pendingBalance)}
+                        </strong>
+                      </p>
+                      <p className="font-mono text-[11px] text-slate-400">
+                        Next delivery:{" "}
+                        <span className="text-slate-700 font-medium">
+                          {row.nextDeliveryDate
+                            ? formatInvoiceDate(row.nextDeliveryDate)
+                            : "None scheduled"}
+                        </span>
+                      </p>
+                    </Link>
+                  );
+                })}
               </div>
-            </div>
-          </div>
+            </section>
 
-          {monthlyBreakdown.length === 0 ? (
-            <div className="p-6 text-xs text-slate-500 text-center">
-              Monthly sales and per-service earnings will appear here once you
-              generate your first bill.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-mono text-[11px] uppercase tracking-wider">
-                    <th className="py-2.5 px-4 font-semibold">Month</th>
-                    <th className="py-2.5 px-4 text-center font-semibold">Bills</th>
-                    <th className="py-2.5 px-4 text-right font-semibold">Total Billed</th>
-                    <th className="py-2.5 px-4 text-right font-semibold">Collected</th>
-                    <th className="py-2.5 px-4 text-right font-semibold">Balance Due</th>
-                    <th className="py-2.5 px-4 text-right font-semibold">Video Editing</th>
-                    <th className="py-2.5 px-4 text-right font-semibold">Websites &amp; Menus</th>
-                    <th className="py-2.5 px-4 text-right font-semibold">QR &amp; NFC</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs font-mono">
-                  {monthlyBreakdown.map((m) => (
-                    <tr key={m.monthKey} className="hover:bg-slate-50/70">
-                      <td className="py-3 px-4 font-sans font-semibold text-slate-900">
-                        {m.monthLabel}
-                      </td>
-                      <td className="py-3 px-4 text-center text-slate-700">
-                        {m.invoiceCount}
-                      </td>
-                      <td className="py-3 px-4 text-right font-bold text-slate-900">
-                        {formatInr(m.totalBilled)}
-                      </td>
-                      <td className="py-3 px-4 text-right font-semibold text-emerald-700">
-                        {formatInr(m.collectedAmount)}
-                      </td>
-                      <td className="py-3 px-4 text-right font-semibold text-amber-700">
-                        {formatInr(m.balanceDue)}
-                      </td>
-                      <td className="py-3 px-4 text-right text-slate-700">
-                        {formatInr(m.byCategory.video_editing)}
-                      </td>
-                      <td className="py-3 px-4 text-right text-slate-700">
-                        {formatInr(m.byCategory.web_menu)}
-                      </td>
-                      <td className="py-3 px-4 text-right text-slate-700">
-                        {formatInr(m.byCategory.qr_nfc)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+            <section className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+              <div className="p-4 border-b border-slate-200 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-100 text-[#2563EB] flex items-center justify-center">
+                    <BarChart3 className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h2 className="font-heading text-base font-bold text-slate-900">
+                      Monthly Sales &amp; Service Breakdown
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Aggregated automatically from saved invoices and line items
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {loading ? (
+                <div className="py-12 flex items-center justify-center gap-2 text-xs text-slate-500">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Calculating monthly sales...</span>
+                </div>
+              ) : monthlyBreakdown.length === 0 ? (
+                <div className="p-6 text-xs text-slate-500 text-center">
+                  Monthly sales and per-service earnings will appear here once you
+                  generate your first invoice.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-mono text-[11px] uppercase tracking-wider">
+                        <th className="py-2.5 px-4 font-semibold">Month</th>
+                        <th className="py-2.5 px-4 text-center font-semibold">Orders</th>
+                        <th className="py-2.5 px-4 text-right font-semibold">Total Billed</th>
+                        <th className="py-2.5 px-4 text-right font-semibold">Collected</th>
+                        <th className="py-2.5 px-4 text-right font-semibold">Balance Due</th>
+                        <th className="py-2.5 px-4 text-right font-semibold">Video Editing</th>
+                        <th className="py-2.5 px-4 text-right font-semibold">Websites &amp; Menus</th>
+                        <th className="py-2.5 px-4 text-right font-semibold">QR &amp; NFC</th>
+                        <th className="py-2.5 px-4 text-right font-semibold">Mixed Packages</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-xs font-mono">
+                      {monthlyBreakdown.map((m) => (
+                        <tr key={m.monthKey} className="hover:bg-slate-50/70">
+                          <td className="py-3 px-4 font-sans font-semibold text-slate-900">
+                            {m.monthLabel}
+                          </td>
+                          <td className="py-3 px-4 text-center text-slate-700">
+                            {m.invoiceCount}
+                          </td>
+                          <td className="py-3 px-4 text-right font-bold text-slate-900">
+                            {formatInr(m.totalBilled)}
+                          </td>
+                          <td className="py-3 px-4 text-right font-semibold text-emerald-700">
+                            {formatInr(m.collectedAmount)}
+                          </td>
+                          <td className="py-3 px-4 text-right font-semibold text-amber-700">
+                            {formatInr(m.balanceDue)}
+                          </td>
+                          <td className="py-3 px-4 text-right text-slate-700">
+                            {formatInr(m.byCategory.video_editing)}
+                          </td>
+                          <td className="py-3 px-4 text-right text-slate-700">
+                            {formatInr(m.byCategory.web_menu)}
+                          </td>
+                          <td className="py-3 px-4 text-right text-slate-700">
+                            {formatInr(m.byCategory.qr_nfc)}
+                          </td>
+                          <td className="py-3 px-4 text-right text-slate-700">
+                            {formatInr(m.mixedBilled)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </>
+        )}
       </div>
 
       {/* A-to-Z Record Detail Slide-Over Drawer */}
-      {selectedInvoice && (
+      {mode === "tracker" && selectedInvoice && (
         <div
           role="dialog"
           aria-modal="true"
@@ -852,22 +1088,34 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
                   </span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block font-sans">Start / Mfg</span>
-                  <span className="font-semibold text-slate-900">
-                    {formatInvoiceDate(selectedInvoice.start_date)}
-                  </span>
-                </div>
-                <div>
                   <span className="text-slate-400 block font-sans">Due</span>
                   <span className="font-semibold text-slate-900">
                     {formatInvoiceDate(selectedInvoice.due_date)}
                   </span>
                 </div>
-                <div>
-                  <span className="text-slate-400 block font-sans">Delivery</span>
-                  <span className="font-semibold text-slate-900">
-                    {formatInvoiceDate(selectedInvoice.delivery_date)}
+                <div className="col-span-2">
+                  <span className="text-slate-400 block font-sans mb-0.5">
+                    Work / Delivery Status
                   </span>
+                  <select
+                    aria-label="Update delivery status in drawer"
+                    value={selectedInvoice.delivery_status}
+                    onChange={(e) =>
+                      void handleDeliveryChange(
+                        selectedInvoice,
+                        e.target.value as DeliveryStatus
+                      )
+                    }
+                    className={`w-full px-2 py-1 rounded-md border font-mono text-[11px] font-semibold ${
+                      DELIVERY_STYLES[selectedInvoice.delivery_status]
+                    }`}
+                  >
+                    {Object.entries(DELIVERY_STATUS_LABELS).map(([k, lbl]) => (
+                      <option key={k} value={k}>
+                        {lbl}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
@@ -928,10 +1176,10 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
                 </div>
               </div>
 
-              {/* Record Advance & Payment Settlement + Live UPI QR */}
+              {/* Record Advance, Schedule, Slug & Payment Settlement + Live UPI QR */}
               <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
                 <p className="font-heading text-sm font-bold text-slate-900">
-                  Payment &amp; Balance Settlement
+                  Payment, Schedule &amp; Settlement
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -959,17 +1207,51 @@ export function BillsListClient({ userId, userEmail }: BillsListClientProps) {
                       className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs"
                     />
                   </div>
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-semibold text-slate-700">
+                      Start / Manufacturing Date
+                    </label>
+                    <input
+                      type="date"
+                      value={startInput}
+                      onChange={(e) => setStartInput(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-semibold text-slate-700">
+                      Delivery Date
+                    </label>
+                    <input
+                      type="date"
+                      value={deliveryDateInput}
+                      onChange={(e) => setDeliveryDateInput(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs"
+                    />
+                  </div>
+                  <div className="space-y-1 sm:col-span-2">
+                    <label className="block text-[11px] font-semibold text-slate-700">
+                      Linked QR / NFC Slug (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={slugInput}
+                      onChange={(e) => setSlugInput(e.target.value)}
+                      placeholder="e.g. sharma-cafe"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white font-mono text-xs"
+                    />
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     disabled={savingDrawer}
-                    onClick={() => void handleRecordAdvance(selectedInvoice)}
+                    onClick={() => void handleSaveDrawerTracking(selectedInvoice)}
                     className="px-3.5 py-2 rounded-lg bg-[#2563EB] hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
                   >
                     {savingDrawer && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    <span>Save Advance / Balance</span>
+                    <span>Save Tracker Update</span>
                   </button>
                   {selectedInvoice.payment_status !== "paid" && (
                     <button

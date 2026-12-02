@@ -23,6 +23,7 @@ export default async function BillsPage() {
           ? claims.email
           : "reseller@tapreview.app"
       }
+      mode="invoices"
     />
   );
 }

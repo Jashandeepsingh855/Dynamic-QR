@@ -11,6 +11,7 @@ import {
   formatInr,
   formatInvoiceDate,
   createEmptyInvoice,
+  inferServiceCategory,
 } from "./billing.ts";
 
 test("computeLineTotal multiplies quantity and rate safely", () => {
@@ -87,6 +88,7 @@ test("computeMonthlySalesBreakdown aggregates monthly totals and per-service ear
   const inv1 = {
     ...createEmptyInvoice(undefined, "INV-1"),
     issue_date: "2026-12-01",
+    primary_service_category: "mixed" as const,
     total_amount: 10000,
     advance_amount: 4000,
     balance_due: 6000,
@@ -117,6 +119,7 @@ test("computeMonthlySalesBreakdown aggregates monthly totals and per-service ear
   assert.equal(breakdown[0].balanceDue, 6000);
   assert.equal(breakdown[0].byCategory.video_editing, 6000);
   assert.equal(breakdown[0].byCategory.qr_nfc, 4000);
+  assert.equal(breakdown[0].mixedBilled, 10000);
 });
 
 test("computeServicePendingSummary tracks active jobs and earliest upcoming delivery date", () => {
@@ -138,6 +141,13 @@ test("computeServicePendingSummary tracks active jobs and earliest upcoming deli
   assert.equal(summary.video_editing.activeCount, 2);
   assert.equal(summary.video_editing.pendingBalance, 4000);
   assert.equal(summary.video_editing.nextDeliveryDate, "2026-12-05");
+});
+
+test("inferServiceCategory detects service types from plain descriptions", () => {
+  assert.equal(inferServiceCategory("Instagram Reel Edit (30s)"), "video_editing");
+  assert.equal(inferServiceCategory("Restaurant Website & Menu"), "web_menu");
+  assert.equal(inferServiceCategory("NFC Google Review Standee"), "qr_nfc");
+  assert.equal(inferServiceCategory("Custom Consultation", "other"), "other");
 });
 
 test("formatInr and formatInvoiceDate format cleanly", () => {

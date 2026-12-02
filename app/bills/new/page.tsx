@@ -23,13 +23,6 @@ export default async function NewInvoicePage({
   const { id, view } = await searchParams;
   const initialInvoiceNumber = generateInvoiceNumber();
 
-  // Read-only lookup of existing card slugs for optional linking (no schema coupling)
-  const { data: cards } = await supabase
-    .from("cards")
-    .select("slug, business_name")
-    .eq("user_id", claims.sub)
-    .order("created_at", { ascending: false });
-
   return (
     <InvoiceStudioClient
       userId={claims.sub}
@@ -41,9 +34,6 @@ export default async function NewInvoicePage({
       editId={id}
       initialViewMode={view === "invoice" ? "invoice" : "edit"}
       initialInvoiceNumber={initialInvoiceNumber}
-      cardSlugs={
-        (cards as { slug: string; business_name: string }[] | null) ?? []
-      }
     />
   );
 }

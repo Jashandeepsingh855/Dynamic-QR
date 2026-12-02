@@ -406,6 +406,9 @@ export async function updateInvoiceTracking(
     advance_amount?: number;
     balance_due?: number;
     payment_reference?: string;
+    start_date?: string;
+    delivery_date?: string;
+    linked_card_slug?: string;
   }
 ): Promise<"supabase" | "local"> {
   if (!invoice.id) return "local";

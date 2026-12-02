@@ -304,6 +304,18 @@ export function computePaymentSummary(
   return { advance_amount: clampedAdvance, balance_due, payment_status };
 }
 
+export function inferServiceCategory(
+  description: string,
+  fallback: ServiceCategory = "other"
+): ServiceCategory {
+  const text = description.toLowerCase();
+  if (/(qr|nfc|standee|google review|review card|tap)/i.test(text)) return "qr_nfc";
+  if (/(video|reel|edit|shoot|motion|youtube|shorts)/i.test(text)) return "video_editing";
+  if (/(web|website|menu|landing|site|domain|hosting)/i.test(text)) return "web_menu";
+  if (/(logo|brand|flyer|poster|print|packaging|card design)/i.test(text)) return "branding";
+  return fallback;
+}
+
 export function derivePrimaryServiceCategory(
   items: Pick<InvoiceItemInput, "description" | "service_category" | "unit_rate">[]
 ): PrimaryServiceFilter {
@@ -396,6 +408,7 @@ export interface MonthlyBreakdownRow {
   totalBilled: number;
   collectedAmount: number;
   balanceDue: number;
+  mixedBilled: number;
   byCategory: Record<ServiceCategory, number>;
 }
 
@@ -429,6 +442,7 @@ export function computeMonthlySalesBreakdown(
         totalBilled: 0,
         collectedAmount: 0,
         balanceDue: 0,
+        mixedBilled: 0,
         byCategory: {
           video_editing: 0,
           web_menu: 0,
@@ -451,6 +465,9 @@ export function computeMonthlySalesBreakdown(
     row.totalBilled += total;
     row.collectedAmount += collected;
     row.balanceDue += due;
+    if (inv.primary_service_category === "mixed") {
+      row.mixedBilled += total;
+    }
 
     const items = inv.items ?? [];
     if (items.length > 0) {
@@ -480,6 +497,7 @@ export function computeMonthlySalesBreakdown(
       totalBilled: Math.round(r.totalBilled * 100) / 100,
       collectedAmount: Math.round(r.collectedAmount * 100) / 100,
       balanceDue: Math.round(r.balanceDue * 100) / 100,
+      mixedBilled: Math.round(r.mixedBilled * 100) / 100,
       byCategory: {
         video_editing: Math.round(r.byCategory.video_editing * 100) / 100,
         web_menu: Math.round(r.byCategory.web_menu * 100) / 100,
