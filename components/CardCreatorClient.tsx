@@ -56,11 +56,15 @@ export function CardCreatorClient({
 
   const [saving, setSaving] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [qrMode, setQrMode] = useState<"dynamic" | "direct">("dynamic");
   const origin = useOrigin();
 
   const displayHost = origin.replace(/^https?:\/\//, "");
   const cleanSlug = sanitizeSlug(slug) || "your-slug";
   const liveCardUrl = `${origin}/${cleanSlug}`;
+  const normalizedDest = normalizeDestinationUrl(destinationUrl);
+  const qrEncodedUrl =
+    qrMode === "direct" && normalizedDest ? normalizedDest : liveCardUrl;
   const effectiveLabel =
     qrLabel.trim() ||
     (businessName.trim()
@@ -187,7 +191,7 @@ export function CardCreatorClient({
     setDownloading(true);
     try {
       await downloadPrintReadyQrPng({
-        url: liveCardUrl,
+        url: qrEncodedUrl,
         qrColor,
         logoUrl,
         labelText: effectiveLabel,
@@ -592,6 +596,41 @@ export function CardCreatorClient({
                 </span>
               </div>
 
+              {/* QR Target Mode Switch */}
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-2 p-1 rounded-lg bg-slate-100 border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setQrMode("dynamic")}
+                    className={`py-1.5 px-2 rounded-md text-xs font-semibold transition-all ${
+                      qrMode === "dynamic"
+                        ? "bg-white text-slate-900 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Dynamic Redirect
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQrMode("direct")}
+                    className={`py-1.5 px-2 rounded-md text-xs font-semibold transition-all ${
+                      qrMode === "direct"
+                        ? "bg-white text-slate-900 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Direct Google Link
+                  </button>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  {qrMode === "direct"
+                    ? normalizedDest
+                      ? "QR opens your Google link directly (skips Vercel/redirect server; scan count won't track)."
+                      : "Enter a Destination Google Review URL above to encode it directly."
+                    : "QR opens your domain /slug and redirects to your Google link (disable Vercel Deployment Protection for public scans)."}
+                </p>
+              </div>
+
               {/* Physical Card Mockup Frame */}
               <div className="relative w-full max-w-[350px] mx-auto rounded-2xl bg-white border border-slate-300/90 p-6 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.12)] flex flex-col items-center text-center gap-4">
                 <div className="w-full flex items-center justify-between">
@@ -614,7 +653,7 @@ export function CardCreatorClient({
 
                 <div className="p-3 bg-white rounded-xl border border-slate-200 shadow-xs">
                   <QrCodePreview
-                    url={liveCardUrl}
+                    url={qrEncodedUrl}
                     color={qrColor}
                     logoUrl={logoUrl}
                     size={196}
@@ -637,7 +676,9 @@ export function CardCreatorClient({
                     </span>
                   </div>
                   <p className="font-mono text-[10px] text-slate-500 truncate pt-0.5">
-                    {displayHost}/{cleanSlug}
+                    {qrMode === "direct" && normalizedDest
+                      ? normalizedDest.replace(/^https?:\/\//, "")
+                      : `${displayHost}/${cleanSlug}`}
                   </p>
                 </div>
               </div>
