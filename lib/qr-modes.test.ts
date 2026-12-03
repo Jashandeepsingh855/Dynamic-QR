@@ -135,7 +135,7 @@ test("buildStandeeUpiUri constructs open-amount and fixed-amount NPCI URIs", () 
   );
   assert.equal(
     appLinks.phonepe,
-    "phonepe://pay?pa=studio%40okaxis&pn=Studio%20North&am=150.00&cu=INR"
+    "phonepe://upi/pay?pa=studio%40okaxis&pn=Studio%20North&am=150.00&cu=INR"
   );
   assert.equal(
     appLinks.paytm,

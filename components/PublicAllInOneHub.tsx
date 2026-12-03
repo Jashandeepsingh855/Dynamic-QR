@@ -13,6 +13,7 @@ import {
   MapPin,
   MessageSquare,
   Phone,
+  QrCode,
   Star,
   ChevronDown,
 } from "lucide-react";
@@ -22,6 +23,7 @@ import {
   type ResolvedAllInOneHub,
   type UpiAppOption,
 } from "@/lib/qr-modes";
+import { QrCodePreview } from "./QrCodePreview";
 import { UpiAppLogo } from "./UpiAppLogos";
 import { useEditorialReveal } from "@/lib/useEditorialReveal";
 
@@ -39,6 +41,7 @@ export function PublicAllInOneHub({
   const containerRef = useRef<HTMLDivElement>(null);
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [showUpiApps, setShowUpiApps] = useState(false);
+  const [showUpiQr, setShowUpiQr] = useState(false);
   const [fallbackApp, setFallbackApp] = useState<UpiAppOption | null>(null);
 
   const upiAppLinks = hub.upi
@@ -416,16 +419,36 @@ export function PublicAllInOneHub({
             </button>
           </div>
 
-          {showUpiApps && upiAppLinks && (
+          {showUpiApps && upiAppLinks && hub.upi && (
             <div className="rounded-2xl bg-[#F4F5F4] border border-[#E6E8E7] p-3 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[11px] font-bold text-[#151617]">
-                  Choose your UPI app
+                  Tap your installed UPI app
                 </p>
-                <span className="text-[10px] font-medium text-[#6A6D6B]">
-                  Redirects to store if not installed
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowUpiQr((prev) => !prev)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#E6E8E7] text-[10px] font-bold text-[#151617] hover:bg-[#EAECEB] cursor-pointer shrink-0"
+                >
+                  <QrCode className="w-3 h-3" aria-hidden="true" />
+                  <span>{showUpiQr ? "Hide QR" : "Scan UPI QR"}</span>
+                </button>
               </div>
+
+              {showUpiQr && (
+                <div className="rounded-2xl bg-white border border-[#E6E8E7] p-3 flex flex-col items-center text-center gap-2">
+                  <QrCodePreview
+                    url={hub.upi.uri}
+                    color="#151617"
+                    size={156}
+                    showLogo={false}
+                  />
+                  <p className="text-[11px] font-medium text-[#6A6D6B]">
+                    Scan or screenshot &amp; upload inside any UPI app
+                  </p>
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-2">
                 {upiAppLinks.apps.map((app) => (
                   <button
@@ -471,7 +494,7 @@ export function PublicAllInOneHub({
                 href={upiAppLinks.generic}
                 className="tr-btn-press flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white hover:bg-[#EAECEB]/75 border border-[#E6E8E7] text-[11px] font-semibold text-[#6A6D6B] hover:text-[#151617]"
               >
-                <span>Other UPI App (System Chooser)</span>
+                <span>Other UPI App (Android Chooser)</span>
                 <ArrowUpRight className="w-3 h-3 shrink-0" aria-hidden="true" />
               </a>
             </div>

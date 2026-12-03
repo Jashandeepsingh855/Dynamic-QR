@@ -423,7 +423,7 @@ const UPI_APP_PACKAGES: Record<
   },
   phonepe: {
     name: "PhonePe",
-    iosScheme: "phonepe://pay",
+    iosScheme: "phonepe://upi/pay",
     androidPackage: "com.phonepe.app",
     appStoreUrl:
       "https://apps.apple.com/in/app/phonepe-upi-payment-app/id1170000821",
