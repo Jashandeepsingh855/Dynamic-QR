@@ -1,6 +1,7 @@
 import type { Card } from "./types";
 
 export const RESERVED_SLUGS = new Set([
+  "q",
   "login",
   "dashboard",
   "cards",

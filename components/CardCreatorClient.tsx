@@ -1,19 +1,28 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  ChevronRight,
-  Wand2,
-  ExternalLink,
+  AlertCircle,
+  AtSign,
   CheckCircle2,
+  ChevronRight,
+  Contact2,
   Download,
-  Loader2,
-  Star,
+  ExternalLink,
+  Eye,
+  EyeOff,
   Globe,
-  RotateCcw,
+  IndianRupee,
+  Layers,
+  Loader2,
+  MessageSquare,
   QrCode,
+  RotateCcw,
+  Star,
+  Wand2,
+  Wifi,
 } from "lucide-react";
 import {
   QR_COLOR_SWATCHES,
@@ -33,10 +42,31 @@ import {
   normalizeDestinationUrl,
   sanitizeSlug,
 } from "@/lib/cards";
+import {
+  ALL_IN_ONE_SERVICES,
+  QR_MODES,
+  buildStandeeUpiUri,
+  buildVCardString,
+  buildWhatsAppChatUrl,
+  buildWifiQrString,
+  normalizeInstagramProfile,
+  normalizePhoneNumber,
+  serializeAllInOneHubPayload,
+  serializeDynamicContactPayload,
+  validateAllInOneHub,
+  type AllInOneServiceId,
+  type QrModeId,
+  type WifiSecurityType,
+} from "@/lib/qr-modes";
 import { createClient } from "@/lib/supabase/client";
 import { downloadPrintReadyQrPng } from "@/lib/qr";
 import { useOrigin } from "@/lib/useOrigin";
 import { useEditorialReveal } from "@/lib/useEditorialReveal";
+import {
+  AllInOneHubBuilder,
+  INITIAL_ALL_IN_ONE_STATE,
+  type AllInOneHubFormState,
+} from "./AllInOneHubBuilder";
 import { AppShell } from "./AppShell";
 import { LogoUploader } from "./LogoUploader";
 import { QrCodePreview } from "./QrCodePreview";
@@ -47,6 +77,16 @@ interface CardCreatorClientProps {
   userEmail: string;
 }
 
+const MODE_ICONS: Record<QrModeId, typeof Star> = {
+  google_review: Star,
+  all_in_one: Layers,
+  vcard: Contact2,
+  instagram: AtSign,
+  whatsapp: MessageSquare,
+  upi: IndianRupee,
+  wifi: Wifi,
+};
+
 export function CardCreatorClient({
   userId,
   userEmail,
@@ -55,10 +95,11 @@ export function CardCreatorClient({
   const router = useRouter();
   const { showToast } = useToast();
 
+  // Active multi-mode QR selector
+  const [activeMode, setActiveMode] = useState<QrModeId>("google_review");
+
+  // Shared routing & style state
   const [slug, setSlug] = useState("card-101");
-  const [businessName, setBusinessName] = useState("");
-  const [clientPhone, setClientPhone] = useState("");
-  const [destinationUrl, setDestinationUrl] = useState("");
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [qrColor, setQrColor] = useState("#151617");
   const [hexInput, setHexInput] = useState("#151617");
@@ -71,26 +112,355 @@ export function CardCreatorClient({
   const [qrLabel, setQrLabel] = useState("");
   const [labelManuallyEdited, setLabelManuallyEdited] = useState(false);
 
-  const [saving, setSaving] = useState(false);
-  const [downloading, setDownloading] = useState(false);
+  // Mode 1: Google Review (existing default)
+  const [businessName, setBusinessName] = useState("");
+  const [clientPhone, setClientPhone] = useState("");
+  const [destinationUrl, setDestinationUrl] = useState("");
   const [qrMode, setQrMode] = useState<"dynamic" | "direct">("dynamic");
 
-  useEditorialReveal(containerRef, `${qrMode}-${colorMode}`);
+  // Mode 2: Save Contact (vCard 3.0)
+  const [vcardDelivery, setVcardDelivery] = useState<"offline" | "dynamic">("offline");
+  const [contactName, setContactName] = useState("");
+  const [contactRole, setContactRole] = useState("");
+  const [contactPhone, setContactPhone] = useState("+91 ");
+  const [sameWhatsappAsPhone, setSameWhatsappAsPhone] = useState(true);
+  const [contactWhatsapp, setContactWhatsapp] = useState("+91 ");
+  const [contactEmail, setContactEmail] = useState("");
+  const [contactWebsiteOrSocial, setContactWebsiteOrSocial] = useState("");
+  const [contactCity, setContactCity] = useState("");
+
+  // Mode 3: Instagram Profile
+  const [instagramInput, setInstagramInput] = useState("");
+  const [instagramTitle, setInstagramTitle] = useState("");
+  const [instagramDelivery, setInstagramDelivery] = useState<"dynamic" | "direct">("dynamic");
+
+  // Mode 4: WhatsApp Direct Chat
+  const [waPhone, setWaPhone] = useState("+91 ");
+  const [waMessage, setWaMessage] = useState(
+    "Hi! I'd like to book an appointment / view your menu."
+  );
+  const [waTitle, setWaTitle] = useState("");
+  const [waDelivery, setWaDelivery] = useState<"dynamic" | "direct">("dynamic");
+
+  // Mode 5: UPI Payment QR
+  const [upiId, setUpiId] = useState("");
+  const [upiPayeeName, setUpiPayeeName] = useState("");
+  const [upiAmount, setUpiAmount] = useState("");
+  const [upiNote, setUpiNote] = useState("");
+
+  // Mode 6: Wi-Fi Auto-Connect
+  const [wifiSsid, setWifiSsid] = useState("");
+  const [wifiPassword, setWifiPassword] = useState("");
+  const [wifiSecurity, setWifiSecurity] = useState<WifiSecurityType>("WPA");
+  const [showWifiPassword, setShowWifiPassword] = useState(false);
+
+  // Mode 7: All-in-One Multi-Service Smart Hub
+  const [hubForm, setHubForm] = useState<AllInOneHubFormState>(
+    INITIAL_ALL_IN_ONE_STATE
+  );
+
+  const [saving, setSaving] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+
+  useEditorialReveal(
+    containerRef,
+    `${activeMode}-${qrMode}-${vcardDelivery}-${instagramDelivery}-${waDelivery}-${colorMode}`
+  );
 
   const origin = useOrigin();
   const isPreviewHost = isPreviewDeploymentHost(origin);
-
   const displayHost = origin.replace(/^https?:\/\//, "");
   const cleanSlug = sanitizeSlug(slug) || "your-slug";
   const liveCardUrl = `${origin}/${cleanSlug}`;
-  const normalizedDest = normalizeDestinationUrl(destinationUrl);
-  const qrEncodedUrl =
-    qrMode === "direct" && normalizedDest ? normalizedDest : liveCardUrl;
-  const effectiveLabel =
-    qrLabel.trim() ||
-    (businessName.trim()
-      ? `Review ${businessName.trim()}`
-      : "Review Our Business");
+  const modeMeta = QR_MODES.find((m) => m.id === activeMode) ?? QR_MODES[0];
+
+  // Mode-specific encoded payload & validation computation
+  const resolvedModeState = useMemo(() => {
+    switch (activeMode) {
+      case "google_review": {
+        const normalizedDest = normalizeDestinationUrl(destinationUrl);
+        const isDynamic = qrMode === "dynamic";
+        const isReady = Boolean(normalizedDest) && Boolean(businessName.trim());
+        const encodedPayload = isDynamic
+          ? liveCardUrl
+          : normalizedDest || liveCardUrl;
+        return {
+          isReady,
+          isDynamic,
+          validationMessage: !normalizedDest
+            ? "Enter a valid Google Review URL to preview & save."
+            : !businessName.trim()
+            ? "Enter the client Business Name to save this standee."
+            : null,
+          encodedPayload,
+          storageDestination: normalizedDest ?? "",
+          recordTitle: businessName.trim() || "Google Review Standee",
+          recordPhone: clientPhone.trim() || null,
+          defaultBottomLabel: businessName.trim()
+            ? `Review ${businessName.trim()}`
+            : "Review Our Business",
+          previewFooterText: isDynamic
+            ? `${displayHost}/${cleanSlug}`
+            : normalizedDest?.replace(/^https?:\/\//, "") || `${displayHost}/${cleanSlug}`,
+        };
+      }
+
+      case "vcard": {
+        const vcardInput = {
+          fullName: contactName,
+          role: contactRole,
+          phone: contactPhone,
+          sameAsPhoneForWhatsapp: sameWhatsappAsPhone,
+          whatsapp: contactWhatsapp,
+          email: contactEmail,
+          websiteOrSocial: contactWebsiteOrSocial,
+          cityAddress: contactCity,
+          logoUrl,
+        };
+        const offlineVcard = buildVCardString(vcardInput);
+        const isDynamic = vcardDelivery === "dynamic";
+        const isReady = Boolean(offlineVcard);
+        const encodedPayload = isDynamic
+          ? liveCardUrl
+          : offlineVcard || "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:TapReview Contact\r\nEND:VCARD";
+        const serializedContact = serializeDynamicContactPayload(vcardInput);
+        return {
+          isReady,
+          isDynamic,
+          offlineVcard,
+          validationMessage: !contactName.trim()
+            ? "Enter a Business or Person Name for the contact card."
+            : normalizePhoneNumber(contactPhone).replace(/[^\d]/g, "").length < 7
+            ? "Enter a valid phone number (7+ digits with country code)."
+            : null,
+          encodedPayload,
+          storageDestination: isDynamic ? serializedContact : offlineVcard || "",
+          recordTitle: contactName.trim() || "Contact Standee",
+          recordPhone: normalizePhoneNumber(contactPhone) || null,
+          defaultBottomLabel: contactName.trim()
+            ? `Save ${contactName.trim()}`
+            : "Scan to Save Contact",
+          previewFooterText: isDynamic
+            ? `${displayHost}/${cleanSlug}`
+            : "Offline vCard 3.0 · iOS & Android",
+        };
+      }
+
+      case "instagram": {
+        const parsed = normalizeInstagramProfile(instagramInput);
+        const isDynamic = instagramDelivery === "dynamic";
+        const isReady = Boolean(parsed);
+        const encodedPayload = isDynamic
+          ? liveCardUrl
+          : parsed?.url || "https://instagram.com";
+        const title =
+          instagramTitle.trim() || (parsed ? `@${parsed.username}` : "Instagram Profile");
+        return {
+          isReady,
+          isDynamic,
+          parsedInstagram: parsed,
+          validationMessage: !parsed
+            ? "Enter an Instagram @username or instagram.com profile URL."
+            : null,
+          encodedPayload,
+          storageDestination: parsed?.url ?? "",
+          recordTitle: title,
+          recordPhone: null,
+          defaultBottomLabel: instagramTitle.trim()
+            ? instagramTitle.trim()
+            : parsed
+            ? `Follow @${parsed.username}`
+            : "Follow Us on Instagram",
+          previewFooterText: isDynamic
+            ? `${displayHost}/${cleanSlug}`
+            : parsed?.url.replace(/^https?:\/\//, "") || "instagram.com",
+        };
+      }
+
+      case "whatsapp": {
+        const waUrl = buildWhatsAppChatUrl(waPhone, waMessage);
+        const isDynamic = waDelivery === "dynamic";
+        const isReady = Boolean(waUrl);
+        const encodedPayload = isDynamic
+          ? liveCardUrl
+          : waUrl || "https://wa.me/919876543210";
+        const cleanPhone = normalizePhoneNumber(waPhone);
+        return {
+          isReady,
+          isDynamic,
+          waUrl,
+          validationMessage: !waUrl
+            ? "Enter a valid WhatsApp phone number (with country code)."
+            : null,
+          encodedPayload,
+          storageDestination: waUrl ?? "",
+          recordTitle: waTitle.trim() || cleanPhone || "WhatsApp Chat Standee",
+          recordPhone: cleanPhone || null,
+          defaultBottomLabel: waTitle.trim()
+            ? `WhatsApp ${waTitle.trim()}`
+            : "Chat on WhatsApp",
+          previewFooterText: isDynamic
+            ? `${displayHost}/${cleanSlug}`
+            : waUrl?.replace(/^https?:\/\//, "") || "wa.me",
+        };
+      }
+
+      case "upi": {
+        const fixedNum = upiAmount.trim() ? Number(upiAmount.trim()) : undefined;
+        const invalidAmount =
+          upiAmount.trim().length > 0 &&
+          (!Number.isFinite(fixedNum) || (fixedNum ?? 0) <= 0);
+        const upiUri = buildStandeeUpiUri({
+          upiId,
+          payeeName: upiPayeeName,
+          fixedAmount: upiAmount,
+          note: upiNote,
+        });
+        const isReady = Boolean(upiUri) && !invalidAmount;
+        return {
+          isReady,
+          isDynamic: false,
+          upiUri,
+          validationMessage: !upiId.trim().includes("@")
+            ? "Enter a valid Payee UPI ID (e.g. name@upi)."
+            : !upiPayeeName.trim()
+            ? "Enter Payee / Business Name for UPI apps."
+            : invalidAmount
+            ? "Fixed amount must be greater than ₹0 (or leave blank)."
+            : null,
+          encodedPayload: upiUri || "upi://pay?pa=studio@upi&pn=TapReview&cu=INR",
+          storageDestination: upiUri ?? "",
+          recordTitle: upiPayeeName.trim() || upiId.trim() || "UPI Payment Standee",
+          recordPhone: upiId.trim() || null,
+          defaultBottomLabel: upiPayeeName.trim()
+            ? upiAmount.trim()
+              ? `Pay ₹${upiAmount.trim()} · ${upiPayeeName.trim()}`
+              : `Pay ${upiPayeeName.trim()}`
+            : "Scan & Pay via UPI",
+          previewFooterText: upiId.trim() || "NPCI UPI Payment",
+        };
+      }
+
+      case "wifi": {
+        const wifiPayload = buildWifiQrString({
+          ssid: wifiSsid,
+          password: wifiPassword,
+          security: wifiSecurity,
+        });
+        const isReady = Boolean(wifiPayload);
+        return {
+          isReady,
+          isDynamic: false,
+          wifiPayload,
+          validationMessage: !wifiSsid.trim()
+            ? "Enter your Wi-Fi Network Name (SSID)."
+            : wifiSecurity !== "nopass" && !wifiPassword
+            ? "Enter Wi-Fi password or select None security."
+            : null,
+          encodedPayload: wifiPayload || "WIFI:T:WPA;S:GuestWiFi;P:password;;",
+          storageDestination: wifiPayload ?? "",
+          recordTitle: wifiSsid.trim() ? `Wi-Fi · ${wifiSsid.trim()}` : "Guest Wi-Fi Standee",
+          recordPhone: null,
+          defaultBottomLabel: wifiSsid.trim()
+            ? `Join ${wifiSsid.trim()}`
+            : "Scan to Join Wi-Fi",
+          previewFooterText: wifiSsid.trim()
+            ? `${wifiSsid.trim()} · ${wifiSecurity === "nopass" ? "Open" : wifiSecurity}`
+            : "Wi-Fi Auto-Connect",
+        };
+      }
+
+      case "all_in_one": {
+        const effectiveWhatsappPhone =
+          hubForm.enabledServices.includes("contact") &&
+          hubForm.whatsappSameAsContact
+            ? hubForm.contactPhone
+            : hubForm.whatsappPhone;
+        const hubInput = {
+          businessName: hubForm.businessName,
+          tagline: hubForm.tagline,
+          logoUrl,
+          enabledServices: hubForm.enabledServices,
+          googleReviewUrl: hubForm.googleReviewUrl,
+          contactPhone: hubForm.contactPhone,
+          contactRole: hubForm.contactRole,
+          contactEmail: hubForm.contactEmail,
+          contactCity: hubForm.contactCity,
+          whatsappPhone: effectiveWhatsappPhone,
+          whatsappMessage: hubForm.whatsappMessage,
+          instagramHandleOrUrl: hubForm.instagramHandleOrUrl,
+          upiId: hubForm.upiId,
+          upiPayeeName: hubForm.upiPayeeName,
+          upiAmount: hubForm.upiAmount,
+          upiNote: hubForm.upiNote,
+          websiteLabel: hubForm.websiteLabel,
+          websiteUrl: hubForm.websiteUrl,
+        };
+        const validation = validateAllInOneHub(hubInput);
+        const serializedHub = serializeAllInOneHubPayload(hubInput);
+        const serviceSummary = hubForm.enabledServices
+          .map(
+            (id) => ALL_IN_ONE_SERVICES.find((s) => s.id === id)?.shortLabel ?? id
+          )
+          .join(" · ");
+        return {
+          isReady: validation.isValid && Boolean(serializedHub),
+          isDynamic: true,
+          validationMessage: validation.validationMessage,
+          encodedPayload: liveCardUrl,
+          storageDestination: serializedHub ?? "",
+          recordTitle: hubForm.businessName.trim() || "All-in-One Smart Hub",
+          recordPhone:
+            normalizePhoneNumber(hubForm.contactPhone) ||
+            normalizePhoneNumber(effectiveWhatsappPhone) ||
+            hubForm.upiId.trim() ||
+            null,
+          defaultBottomLabel: hubForm.businessName.trim()
+            ? `${hubForm.businessName.trim()} · Hub`
+            : "Scan for All Links",
+          previewFooterText: serviceSummary
+            ? `${displayHost}/${cleanSlug} · ${serviceSummary}`
+            : `${displayHost}/${cleanSlug}`,
+        };
+      }
+    }
+  }, [
+    activeMode,
+    destinationUrl,
+    qrMode,
+    businessName,
+    clientPhone,
+    liveCardUrl,
+    displayHost,
+    cleanSlug,
+    contactName,
+    contactRole,
+    contactPhone,
+    sameWhatsappAsPhone,
+    contactWhatsapp,
+    contactEmail,
+    contactWebsiteOrSocial,
+    contactCity,
+    logoUrl,
+    vcardDelivery,
+    instagramInput,
+    instagramTitle,
+    instagramDelivery,
+    waPhone,
+    waMessage,
+    waTitle,
+    waDelivery,
+    upiId,
+    upiPayeeName,
+    upiAmount,
+    upiNote,
+    wifiSsid,
+    wifiPassword,
+    wifiSecurity,
+    hubForm,
+  ]);
+
+  const effectiveLabel = qrLabel.trim() || resolvedModeState.defaultBottomLabel;
 
   function handleBusinessNameChange(value: string) {
     setBusinessName(value);
@@ -105,17 +475,105 @@ export function CardCreatorClient({
   }
 
   function handleAutoGenerateSlug() {
-    const next = generateCardSlug(businessName);
-    setSlug(next);
+    const seed =
+      activeMode === "google_review"
+        ? businessName
+        : activeMode === "all_in_one"
+        ? hubForm.businessName || "hub"
+        : activeMode === "vcard"
+        ? contactName
+        : activeMode === "instagram"
+        ? instagramTitle || instagramInput.replace(/^@/, "")
+        : activeMode === "whatsapp"
+        ? waTitle || "whatsapp"
+        : activeMode === "upi"
+        ? upiPayeeName || "upi"
+        : wifiSsid || "wifi";
+    setSlug(generateCardSlug(seed));
+  }
+
+  function handleHubPatch(patch: Partial<AllInOneHubFormState>) {
+    setHubForm((prev) => ({ ...prev, ...patch }));
+  }
+
+  function handleToggleHubService(serviceId: AllInOneServiceId) {
+    setHubForm((prev) => {
+      const exists = prev.enabledServices.includes(serviceId);
+      const next = exists
+        ? prev.enabledServices.filter((s) => s !== serviceId)
+        : [...prev.enabledServices, serviceId];
+      return { ...prev, enabledServices: next };
+    });
   }
 
   function handleTestLink() {
-    const safeUrl = normalizeDestinationUrl(destinationUrl);
-    if (!safeUrl) {
-      showToast("Enter a valid destination URL to test.", "error");
+    if (activeMode === "google_review") {
+      const safeUrl = normalizeDestinationUrl(destinationUrl);
+      if (!safeUrl) {
+        showToast("Enter a valid destination URL to test.", "error");
+        return;
+      }
+      window.open(safeUrl, "_blank", "noopener,noreferrer");
       return;
     }
-    window.open(safeUrl, "_blank", "noopener,noreferrer");
+
+    if (activeMode === "instagram") {
+      const parsed = normalizeInstagramProfile(instagramInput);
+      if (!parsed) {
+        showToast("Enter a valid Instagram handle or URL first.", "error");
+        return;
+      }
+      window.open(parsed.url, "_blank", "noopener,noreferrer");
+      return;
+    }
+
+    if (activeMode === "whatsapp") {
+      const waUrl = buildWhatsAppChatUrl(waPhone, waMessage);
+      if (!waUrl) {
+        showToast("Enter a valid WhatsApp phone number first.", "error");
+        return;
+      }
+      window.open(waUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+
+    if (activeMode === "vcard") {
+      handleDownloadVcfTest();
+      return;
+    }
+
+    document
+      .getElementById("qr-preview-panel")
+      ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    showToast("Live QR preview is active on the right.");
+  }
+
+  function handleDownloadVcfTest() {
+    const vcard = buildVCardString({
+      fullName: contactName,
+      role: contactRole,
+      phone: contactPhone,
+      sameAsPhoneForWhatsapp: sameWhatsappAsPhone,
+      whatsapp: contactWhatsapp,
+      email: contactEmail,
+      websiteOrSocial: contactWebsiteOrSocial,
+      cityAddress: contactCity,
+    });
+    if (!vcard) {
+      showToast("Enter Name and Phone Number to generate .vcf.", "error");
+      return;
+    }
+
+    const blob = new Blob([vcard], { type: "text/vcard;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${cleanSlug || "contact"}.vcf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast("Downloaded .vcf contact file.");
   }
 
   function handleReset() {
@@ -123,6 +581,27 @@ export function CardCreatorClient({
     setBusinessName("");
     setClientPhone("");
     setDestinationUrl("");
+    setContactName("");
+    setContactRole("");
+    setContactPhone("+91 ");
+    setSameWhatsappAsPhone(true);
+    setContactWhatsapp("+91 ");
+    setContactEmail("");
+    setContactWebsiteOrSocial("");
+    setContactCity("");
+    setInstagramInput("");
+    setInstagramTitle("");
+    setWaPhone("+91 ");
+    setWaMessage("Hi! I'd like to book an appointment / view your menu.");
+    setWaTitle("");
+    setUpiId("");
+    setUpiPayeeName("");
+    setUpiAmount("");
+    setUpiNote("");
+    setWifiSsid("");
+    setWifiPassword("");
+    setWifiSecurity("WPA");
+    setHubForm(INITIAL_ALL_IN_ONE_STATE);
     setLogoUrl(null);
     setQrColor("#151617");
     setHexInput("#151617");
@@ -137,41 +616,33 @@ export function CardCreatorClient({
   }
 
   function handlePreviewQr() {
-    if (!normalizeDestinationUrl(destinationUrl)) {
-      showToast("Enter a valid Google Review URL first.", "error");
-      return;
-    }
-    if (!businessName.trim()) {
-      showToast("Enter a Business Name first.", "error");
+    if (!resolvedModeState.isReady && resolvedModeState.validationMessage) {
+      showToast(resolvedModeState.validationMessage, "error");
       return;
     }
     const el = document.getElementById("qr-preview-panel");
     el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    showToast(`QR code ready for ${displayHost}/${cleanSlug}`);
+    showToast(`Live ${modeMeta.label} QR preview updated.`);
   }
 
   async function handleSaveCard(e: FormEvent) {
     e.preventDefault();
 
-    const finalSlug = sanitizeSlug(slug);
-    if (!finalSlug || finalSlug.length < 2) {
+    if (!resolvedModeState.isReady || !resolvedModeState.storageDestination) {
+      showToast(
+        resolvedModeState.validationMessage || "Complete required fields before saving.",
+        "error"
+      );
+      return;
+    }
+
+    const finalSlug = sanitizeSlug(slug) || generateCardSlug(resolvedModeState.recordTitle);
+    if (finalSlug.length < 2) {
       showToast("Slug must be at least 2 URL-safe characters.", "error");
       return;
     }
     if (RESERVED_SLUGS.has(finalSlug)) {
       showToast(`"${finalSlug}" is a reserved system path.`, "error");
-      return;
-    }
-
-    const cleanName = businessName.trim();
-    if (!cleanName) {
-      showToast("Business name is required.", "error");
-      return;
-    }
-
-    const safeUrl = normalizeDestinationUrl(destinationUrl);
-    if (!safeUrl) {
-      showToast("Enter a valid Google Review destination URL.", "error");
       return;
     }
 
@@ -183,9 +654,9 @@ export function CardCreatorClient({
       const { error } = await supabase.from("cards").insert({
         user_id: userId,
         slug: finalSlug,
-        business_name: cleanName,
-        client_phone: clientPhone.trim() || null,
-        destination_url: safeUrl,
+        business_name: resolvedModeState.recordTitle,
+        client_phone: resolvedModeState.recordPhone,
+        destination_url: resolvedModeState.storageDestination,
         logo_url: logoUrl,
         qr_color: finalColor,
         qr_label: effectiveLabel,
@@ -201,7 +672,7 @@ export function CardCreatorClient({
         throw error;
       }
 
-      showToast("Card & dynamic link saved to cloud!");
+      showToast(`${modeMeta.label} saved cleanly to cloud!`);
       router.push("/dashboard");
       router.refresh();
     } catch (err) {
@@ -215,10 +686,14 @@ export function CardCreatorClient({
   }
 
   async function handleDownloadPng() {
+    if (!resolvedModeState.isReady && resolvedModeState.validationMessage) {
+      showToast(resolvedModeState.validationMessage, "error");
+      return;
+    }
     setDownloading(true);
     try {
       await downloadPrintReadyQrPng({
-        url: qrEncodedUrl,
+        url: resolvedModeState.encodedPayload,
         qrColor,
         colorMode,
         gradientColor,
@@ -227,6 +702,7 @@ export function CardCreatorClient({
         logoUrl,
         logoBadgeShape,
         labelText: effectiveLabel,
+        subtitleText: modeMeta.printFooter,
         slug: cleanSlug,
       });
       showToast("Print-ready 1000×1200px PNG downloaded.");
@@ -239,6 +715,13 @@ export function CardCreatorClient({
       setDownloading(false);
     }
   }
+
+  const showSlugControls =
+    activeMode === "google_review" ||
+    activeMode === "all_in_one" ||
+    (activeMode === "vcard" && vcardDelivery === "dynamic") ||
+    (activeMode === "instagram" && instagramDelivery === "dynamic") ||
+    (activeMode === "whatsapp" && waDelivery === "dynamic");
 
   return (
     <AppShell userEmail={userEmail}>
@@ -258,7 +741,7 @@ export function CardCreatorClient({
               </Link>
               <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
               <span className="text-[#151617] font-bold">
-                New Dynamic Standee
+                New QR &amp; Standee
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-3">
@@ -297,21 +780,77 @@ export function CardCreatorClient({
               onClick={handleTestLink}
               className="tr-btn-press justify-center inline-flex items-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-full bg-white border border-[#E6E8E7] text-[#151617] hover:bg-[#EAECEB] text-xs font-semibold cursor-pointer"
             >
-              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Test Link</span>
+              {activeMode === "vcard" ? (
+                <>
+                  <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Test .vcf</span>
+                </>
+              ) : (
+                <>
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Test Link</span>
+                </>
+              )}
             </button>
           </div>
         </div>
 
         {/* Split-Screen Grid (7 Left / 5 Right Elevated Stone Preview Sheet) */}
         <div className="grid grid-cols-12 gap-6 items-start">
-          {/* LEFT COLUMN: Configuration Form */}
+          {/* LEFT COLUMN: Multi-Mode Selector + Configuration Form */}
           <form
             id="create-card-form"
             onSubmit={handleSaveCard}
             className="col-span-12 lg:col-span-7 flex flex-col gap-5 min-w-0"
           >
-            {/* Section 1: Routing & Slug */}
+            {/* Pill-Segmented QR Mode Selector */}
+            <div
+              data-reveal-hero
+              className="bg-white border border-[#E6E8E7] rounded-[28px] p-3 sm:p-4 space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2 px-1">
+                <span className="text-xs font-bold text-[#151617]">
+                  Select QR Mode
+                </span>
+                <span className="text-[11px] font-medium text-[#6A6D6B]">
+                  {modeMeta.label}
+                </span>
+              </div>
+              <div
+                role="tablist"
+                aria-label="QR Generator Mode"
+                className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 rounded-[22px] bg-[#EAECEB]"
+              >
+                {QR_MODES.map((mode) => {
+                  const Icon = MODE_ICONS[mode.id];
+                  const isActive = activeMode === mode.id;
+                  return (
+                    <button
+                      key={mode.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setActiveMode(mode.id)}
+                      className={`tr-btn-press flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                        isActive
+                          ? "bg-[#212224] text-white shadow-xs"
+                          : "bg-white/75 text-[#6A6D6B] hover:text-[#151617] hover:bg-white"
+                      }`}
+                    >
+                      <Icon
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          isActive ? "text-[#F5E0C0]" : ""
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{mode.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Section 1: Mode Content & Dynamic Routing */}
             <section
               data-reveal-hero
               className="bg-white border border-[#E6E8E7] rounded-[28px] p-5 sm:p-6 space-y-4"
@@ -322,173 +861,711 @@ export function CardCreatorClient({
                 </span>
                 <div>
                   <h2 className="font-heading text-base font-bold text-[#151617]">
-                    Card Routing &amp; Slug Identification
+                    {activeMode === "google_review"
+                      ? "Card Routing & Slug Identification"
+                      : activeMode === "all_in_one"
+                      ? "All-in-One Smart Hub & Platform Selector"
+                      : activeMode === "vcard"
+                      ? "Contact Details (vCard 3.0)"
+                      : activeMode === "instagram"
+                      ? "Instagram Profile Setup"
+                      : activeMode === "whatsapp"
+                      ? "WhatsApp Direct Chat Setup"
+                      : activeMode === "upi"
+                      ? "UPI Payment Details"
+                      : "Wi-Fi Auto-Connect Setup"}
                   </h2>
                   <p className="text-xs text-[#6A6D6B]">
-                    Permanent URL redirect mapped to NFC chip &amp; dynamic QR
+                    {modeMeta.helperCaption}
                   </p>
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="card-slug"
-                    className="text-xs font-semibold text-[#151617]"
-                  >
-                    Card Slug *
-                  </label>
+              {/* Dynamic / Direct Switch for vCard, Instagram, WhatsApp */}
+              {activeMode === "vcard" && (
+                <div className="space-y-1.5">
+                  <span className="block text-xs font-semibold text-[#151617]">
+                    Scan Delivery Mode
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1 rounded-2xl sm:rounded-full bg-[#EAECEB]">
+                    <button
+                      type="button"
+                      onClick={() => setVcardDelivery("offline")}
+                      className={`py-2 px-3 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                        vcardDelivery === "offline"
+                          ? "bg-[#212224] text-white shadow-xs"
+                          : "text-[#6A6D6B] hover:text-[#151617]"
+                      }`}
+                    >
+                      Direct Offline vCard (Instant)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVcardDelivery("dynamic")}
+                      className={`py-2 px-3 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                        vcardDelivery === "dynamic"
+                          ? "bg-[#212224] text-white shadow-xs"
+                          : "text-[#6A6D6B] hover:text-[#151617]"
+                      }`}
+                    >
+                      Dynamic Contact Card (/{cleanSlug})
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {activeMode === "instagram" && (
+                <div className="grid grid-cols-2 p-1 rounded-full bg-[#EAECEB]">
                   <button
                     type="button"
-                    onClick={handleAutoGenerateSlug}
-                    className="tr-btn-press inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F5E0C0] hover:bg-[#ECD0A6] text-[#151617] text-[11px] font-bold cursor-pointer"
+                    onClick={() => setInstagramDelivery("dynamic")}
+                    className={`py-2 px-3 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                      instagramDelivery === "dynamic"
+                        ? "bg-[#212224] text-white shadow-xs"
+                        : "text-[#6A6D6B] hover:text-[#151617]"
+                    }`}
                   >
-                    <Wand2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Auto-Generate ID</span>
+                    Dynamic Redirect
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInstagramDelivery("direct")}
+                    className={`py-2 px-3 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                      instagramDelivery === "direct"
+                        ? "bg-[#212224] text-white shadow-xs"
+                        : "text-[#6A6D6B] hover:text-[#151617]"
+                    }`}
+                  >
+                    Direct Profile Link
                   </button>
                 </div>
+              )}
 
-                <div className="flex rounded-2xl border border-[#E6E8E7] overflow-hidden bg-[#F4F5F4] focus-within:bg-white focus-within:border-[#151617] transition-colors">
-                  <span className="inline-flex items-center px-3 py-2.5 bg-[#EAECEB] font-mono text-xs text-[#6A6D6B] select-none border-r border-[#E6E8E7] max-w-[140px] sm:max-w-none truncate shrink-0">
-                    {displayHost}/
-                  </span>
-                  <input
-                    id="card-slug"
-                    type="text"
-                    required
-                    value={slug}
-                    onChange={(e) => setSlug(sanitizeSlug(e.target.value))}
-                    placeholder="card-101"
-                    className="flex-1 min-w-0 px-3 py-2.5 font-mono text-sm text-[#151617] bg-transparent focus:outline-none font-semibold"
-                  />
+              {activeMode === "whatsapp" && (
+                <div className="grid grid-cols-2 p-1 rounded-full bg-[#EAECEB]">
+                  <button
+                    type="button"
+                    onClick={() => setWaDelivery("dynamic")}
+                    className={`py-2 px-3 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                      waDelivery === "dynamic"
+                        ? "bg-[#212224] text-white shadow-xs"
+                        : "text-[#6A6D6B] hover:text-[#151617]"
+                    }`}
+                  >
+                    Dynamic Redirect
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWaDelivery("direct")}
+                    className={`py-2 px-3 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                      waDelivery === "direct"
+                        ? "bg-[#212224] text-white shadow-xs"
+                        : "text-[#6A6D6B] hover:text-[#151617]"
+                    }`}
+                  >
+                    Direct wa.me Link
+                  </button>
                 </div>
-                <p className="text-xs text-[#6A6D6B] flex items-start sm:items-center gap-1.5">
-                  <CheckCircle2
-                    className="w-3.5 h-3.5 text-[#0F766E] shrink-0 mt-0.5 sm:mt-0"
-                    aria-hidden="true"
-                  />
-                  <span className="break-all">
-                    Live NFC URL:{" "}
-                    <code className="font-mono text-[#151617] font-semibold">
-                      {liveCardUrl}
-                    </code>
-                  </span>
-                </p>
-                {displayHost.startsWith("localhost") && (
-                  <p className="text-[11px] text-[#6A6D6B] bg-[#F5E0C0]/55 px-3 py-1.5 rounded-xl">
-                    Note: localhost URLs only open on this computer. Deploy to
-                    production for live phone scans.
-                  </p>
-                )}
-                {isPreviewHost && (
-                  <p className="text-[11px] text-[#6A6D6B] bg-[#F5E0C0]/55 px-3 py-1.5 rounded-xl">
-                    Preview deployment detected. Set{" "}
-                    <code className="font-mono">NEXT_PUBLIC_SITE_URL</code> so QR
-                    codes point to your canonical domain.
-                  </p>
-                )}
-              </div>
+              )}
 
-              <div className="space-y-1.5 pt-1">
-                <label
-                  htmlFor="dest-url"
-                  className="block text-xs font-semibold text-[#151617]"
-                >
-                  Destination Google Review URL *
-                </label>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <div className="relative flex-1 min-w-0">
-                    <Globe
-                      className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6A6D6B]"
-                      aria-hidden="true"
-                    />
+              {/* Slug & Live NFC URL block (for all dynamic-routed modes) */}
+              {showSlugControls && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="card-slug"
+                      className="text-xs font-semibold text-[#151617]"
+                    >
+                      Card Slug *
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleAutoGenerateSlug}
+                      className="tr-btn-press inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F5E0C0] hover:bg-[#ECD0A6] text-[#151617] text-[11px] font-bold cursor-pointer"
+                    >
+                      <Wand2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Auto-Generate ID</span>
+                    </button>
+                  </div>
+
+                  <div className="flex rounded-2xl border border-[#E6E8E7] overflow-hidden bg-[#F4F5F4] focus-within:bg-white focus-within:border-[#151617] transition-colors">
+                    <span className="inline-flex items-center px-3 py-2.5 bg-[#EAECEB] font-mono text-xs text-[#6A6D6B] select-none border-r border-[#E6E8E7] max-w-[140px] sm:max-w-none truncate shrink-0">
+                      {displayHost}/
+                    </span>
                     <input
-                      id="dest-url"
-                      type="url"
-                      required
-                      value={destinationUrl}
-                      onChange={(e) => setDestinationUrl(e.target.value)}
-                      placeholder="https://g.page/r/your-business/review"
-                      className="w-full pl-9 pr-3 py-2.5 rounded-2xl font-mono text-xs text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none transition-colors"
+                      id="card-slug"
+                      type="text"
+                      required={showSlugControls}
+                      value={slug}
+                      onChange={(e) => setSlug(sanitizeSlug(e.target.value))}
+                      placeholder="card-101"
+                      className="flex-1 min-w-0 px-3 py-2.5 font-mono text-sm text-[#151617] bg-transparent focus:outline-none font-semibold"
                     />
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleTestLink}
-                    className="tr-btn-press justify-center px-4 py-2.5 sm:py-2 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] hover:bg-[#EAECEB] text-[#151617] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-                  >
-                    <span>Test Link</span>
-                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
+                  <p className="text-xs text-[#6A6D6B] flex items-start sm:items-center gap-1.5">
+                    <CheckCircle2
+                      className="w-3.5 h-3.5 text-[#0F766E] shrink-0 mt-0.5 sm:mt-0"
+                      aria-hidden="true"
+                    />
+                    <span className="break-all">
+                      Live NFC / QR URL:{" "}
+                      <code className="font-mono text-[#151617] font-semibold">
+                        {liveCardUrl}
+                      </code>
+                    </span>
+                  </p>
+                  {displayHost.startsWith("localhost") && (
+                    <p className="text-[11px] text-[#6A6D6B] bg-[#F5E0C0]/55 px-3 py-1.5 rounded-xl">
+                      Note: localhost URLs only open on this computer. Deploy to
+                      production for live phone scans.
+                    </p>
+                  )}
+                  {isPreviewHost && (
+                    <p className="text-[11px] text-[#6A6D6B] bg-[#F5E0C0]/55 px-3 py-1.5 rounded-xl">
+                      Preview deployment detected. Set{" "}
+                      <code className="font-mono">NEXT_PUBLIC_SITE_URL</code> so
+                      QR codes point to your canonical domain.
+                    </p>
+                  )}
                 </div>
-              </div>
-            </section>
+              )}
 
-            {/* Section 2: Client Business Profile */}
-            <section
-              data-reveal-section
-              className="bg-white border border-[#E6E8E7] rounded-[28px] p-5 sm:p-6 space-y-4"
-            >
-              <div className="flex items-center gap-3 pb-3 border-b border-[#E6E8E7]">
-                <span className="flex items-center justify-center w-8 h-8 rounded-full bg-[#D6E2FA] text-[#151617] text-xs font-bold">
-                  2
-                </span>
-                <div>
-                  <h2 className="font-heading text-base font-bold text-[#151617]">
-                    Client Business Profile
-                  </h2>
-                  <p className="text-xs text-[#6A6D6B]">
-                    Stored in Supabase for quick search and client tracking
+              {/* MODE 1B FIELDS: ALL-IN-ONE SMART HUB */}
+              {activeMode === "all_in_one" && (
+                <AllInOneHubBuilder
+                  value={hubForm}
+                  onChange={handleHubPatch}
+                  onToggleService={handleToggleHubService}
+                />
+              )}
+
+              {/* MODE 1 FIELDS: GOOGLE REVIEW */}
+              {activeMode === "google_review" && (
+                <div className="space-y-1.5 pt-1">
+                  <label
+                    htmlFor="dest-url"
+                    className="block text-xs font-semibold text-[#151617]"
+                  >
+                    Destination Google Review URL *
+                  </label>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <div className="relative flex-1 min-w-0">
+                      <Globe
+                        className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6A6D6B]"
+                        aria-hidden="true"
+                      />
+                      <input
+                        id="dest-url"
+                        type="url"
+                        required
+                        value={destinationUrl}
+                        onChange={(e) => setDestinationUrl(e.target.value)}
+                        placeholder="https://g.page/r/your-business/review"
+                        className="w-full pl-9 pr-3 py-2.5 rounded-2xl font-mono text-xs text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none transition-colors"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleTestLink}
+                      className="tr-btn-press justify-center px-4 py-2.5 sm:py-2 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] hover:bg-[#EAECEB] text-[#151617] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                    >
+                      <span>Test Link</span>
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* MODE 2 FIELDS: SAVE CONTACT (vCard 3.0) */}
+              {activeMode === "vcard" && (
+                <div className="space-y-3.5">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="vcard-name"
+                        className="block text-xs font-semibold text-[#151617]"
+                      >
+                        Business / Person Name *
+                      </label>
+                      <input
+                        id="vcard-name"
+                        type="text"
+                        required
+                        value={contactName}
+                        onChange={(e) => setContactName(e.target.value)}
+                        placeholder="e.g. Aarav Sharma · Studio North"
+                        className="w-full px-3.5 py-2.5 rounded-2xl text-sm text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="vcard-role"
+                        className="block text-xs font-semibold text-[#151617]"
+                      >
+                        Role / Subtitle (Optional)
+                      </label>
+                      <input
+                        id="vcard-role"
+                        type="text"
+                        value={contactRole}
+                        onChange={(e) => setContactRole(e.target.value)}
+                        placeholder="e.g. Founder & Creative Director"
+                        className="w-full px-3.5 py-2.5 rounded-2xl text-sm text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="vcard-phone"
+                        className="block text-xs font-semibold text-[#151617]"
+                      >
+                        Phone Number *
+                      </label>
+                      <input
+                        id="vcard-phone"
+                        type="tel"
+                        required
+                        value={contactPhone}
+                        onChange={(e) => setContactPhone(e.target.value)}
+                        placeholder="+91 98765 43210"
+                        className="w-full px-3.5 py-2.5 rounded-2xl font-mono text-sm text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="vcard-wa"
+                          className="block text-xs font-semibold text-[#151617]"
+                        >
+                          WhatsApp Number
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setSameWhatsappAsPhone((p) => !p)}
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold transition-colors cursor-pointer ${
+                            sameWhatsappAsPhone
+                              ? "bg-[#F5E0C0] text-[#151617]"
+                              : "bg-[#EAECEB] text-[#6A6D6B]"
+                          }`}
+                        >
+                          {sameWhatsappAsPhone ? "Same as phone ✓" : "Custom WA"}
+                        </button>
+                      </div>
+                      {sameWhatsappAsPhone ? (
+                        <div className="px-3.5 py-2.5 rounded-2xl bg-[#EAECEB]/65 border border-[#E6E8E7] font-mono text-xs text-[#6A6D6B]">
+                          Uses primary phone: {contactPhone || "+91"}
+                        </div>
+                      ) : (
+                        <input
+                          id="vcard-wa"
+                          type="tel"
+                          value={contactWhatsapp}
+                          onChange={(e) => setContactWhatsapp(e.target.value)}
+                          placeholder="+91 98765 00000"
+                          className="w-full px-3.5 py-2.5 rounded-2xl font-mono text-sm text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none"
+                        />
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="vcard-email"
+                        className="block text-xs font-semibold text-[#151617]"
+                      >
+                        Email (Optional)
+                      </label>
+                      <input
+                        id="vcard-email"
+                        type="email"
+                        value={contactEmail}
+                        onChange={(e) => setContactEmail(e.target.value)}
+                        placeholder="hello@business.in"
+                        className="w-full px-3.5 py-2.5 rounded-2xl text-sm text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="vcard-social"
+                        className="block text-xs font-semibold text-[#151617]"
+                      >
+                        Instagram Handle or Website (Optional)
+                      </label>
+                      <input
+                        id="vcard-social"
+                        type="text"
+                        value={contactWebsiteOrSocial}
+                        onChange={(e) => setContactWebsiteOrSocial(e.target.value)}
+                        placeholder="@yourbrand or https://yourbrand.com"
+                        className="w-full px-3.5 py-2.5 rounded-2xl text-sm text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5 md:col-span-2">
+                      <label
+                        htmlFor="vcard-city"
+                        className="block text-xs font-semibold text-[#151617]"
+                      >
+                        City / Address (Optional)
+                      </label>
+                      <input
+                        id="vcard-city"
+                        type="text"
+                        value={contactCity}
+                        onChange={(e) => setContactCity(e.target.value)}
+                        placeholder="e.g. Sector 17, Chandigarh"
+                        className="w-full px-3.5 py-2.5 rounded-2xl text-sm text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <p className="text-[11px] text-[#6A6D6B] bg-[#F4F5F4] px-3.5 py-2 rounded-2xl">
+                    Compact vCard 3.0 excludes embedded base64 photos so iPhone
+                    Camera and Android Lens scan reliably even on small table standees.
                   </p>
                 </div>
-              </div>
+              )}
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="business-name"
-                    className="block text-xs font-semibold text-[#151617]"
-                  >
-                    Business Name *
-                  </label>
-                  <input
-                    id="business-name"
-                    type="text"
-                    required
-                    value={businessName}
-                    onChange={(e) => handleBusinessNameChange(e.target.value)}
-                    placeholder="e.g. Royal Dental Clinic"
-                    className="w-full px-3.5 py-2.5 rounded-2xl text-sm text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none transition-colors"
-                  />
-                </div>
+              {/* MODE 3 FIELDS: INSTAGRAM */}
+              {activeMode === "instagram" && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="ig-handle"
+                      className="block text-xs font-semibold text-[#151617]"
+                    >
+                      Instagram Username or URL *
+                    </label>
+                    <input
+                      id="ig-handle"
+                      type="text"
+                      required
+                      value={instagramInput}
+                      onChange={(e) => setInstagramInput(e.target.value)}
+                      placeholder="@royalspicekitchen"
+                      className="w-full px-3.5 py-2.5 rounded-2xl font-mono text-sm text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none"
+                    />
+                    {normalizeInstagramProfile(instagramInput) && (
+                      <p className="text-[11px] font-mono text-[#0F766E]">
+                        → {normalizeInstagramProfile(instagramInput)?.url}
+                      </p>
+                    )}
+                  </div>
 
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="client-phone"
-                    className="block text-xs font-semibold text-[#151617]"
-                  >
-                    Client Phone / Notes
-                  </label>
-                  <input
-                    id="client-phone"
-                    type="text"
-                    value={clientPhone}
-                    onChange={(e) => setClientPhone(e.target.value)}
-                    placeholder="+91 98765 00000 · Counter Standee"
-                    className="w-full px-3.5 py-2.5 rounded-2xl text-sm text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none transition-colors"
-                  />
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="ig-title"
+                      className="block text-xs font-semibold text-[#151617]"
+                    >
+                      Display Title (Optional)
+                    </label>
+                    <input
+                      id="ig-title"
+                      type="text"
+                      value={instagramTitle}
+                      onChange={(e) => setInstagramTitle(e.target.value)}
+                      placeholder="e.g. Royal Spice Kitchen"
+                      className="w-full px-3.5 py-2.5 rounded-2xl text-sm text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none"
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
+
+              {/* MODE 4 FIELDS: WHATSAPP DIRECT CHAT */}
+              {activeMode === "whatsapp" && (
+                <div className="space-y-3.5">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="wa-phone"
+                        className="block text-xs font-semibold text-[#151617]"
+                      >
+                        WhatsApp Phone Number *
+                      </label>
+                      <input
+                        id="wa-phone"
+                        type="tel"
+                        required
+                        value={waPhone}
+                        onChange={(e) => setWaPhone(e.target.value)}
+                        placeholder="+91 98765 43210"
+                        className="w-full px-3.5 py-2.5 rounded-2xl font-mono text-sm text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="wa-title"
+                        className="block text-xs font-semibold text-[#151617]"
+                      >
+                        Business / Contact Label (Optional)
+                      </label>
+                      <input
+                        id="wa-title"
+                        type="text"
+                        value={waTitle}
+                        onChange={(e) => setWaTitle(e.target.value)}
+                        placeholder="e.g. Velvet Crust Bakery"
+                        className="w-full px-3.5 py-2.5 rounded-2xl text-sm text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="wa-message"
+                      className="block text-xs font-semibold text-[#151617]"
+                    >
+                      Pre-filled Customer Message
+                    </label>
+                    <textarea
+                      id="wa-message"
+                      rows={2}
+                      value={waMessage}
+                      onChange={(e) => setWaMessage(e.target.value)}
+                      placeholder="Hi! I'd like to book an appointment / view your menu."
+                      className="w-full px-3.5 py-2.5 rounded-2xl text-sm text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* MODE 5 FIELDS: UPI PAYMENT QR */}
+              {activeMode === "upi" && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="upi-id"
+                      className="block text-xs font-semibold text-[#151617]"
+                    >
+                      Payee UPI ID (pa) *
+                    </label>
+                    <input
+                      id="upi-id"
+                      type="text"
+                      required
+                      value={upiId}
+                      onChange={(e) => setUpiId(e.target.value)}
+                      placeholder="business@okaxis"
+                      className="w-full px-3.5 py-2.5 rounded-2xl font-mono text-sm text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="upi-payee"
+                      className="block text-xs font-semibold text-[#151617]"
+                    >
+                      Payee / Business Name (pn) *
+                    </label>
+                    <input
+                      id="upi-payee"
+                      type="text"
+                      required
+                      value={upiPayeeName}
+                      onChange={(e) => setUpiPayeeName(e.target.value)}
+                      placeholder="e.g. Sharma Sweets"
+                      className="w-full px-3.5 py-2.5 rounded-2xl text-sm text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="upi-amount"
+                      className="block text-xs font-semibold text-[#151617]"
+                    >
+                      Fixed Amount (₹ INR · Optional)
+                    </label>
+                    <input
+                      id="upi-amount"
+                      type="number"
+                      min="1"
+                      step="0.01"
+                      value={upiAmount}
+                      onChange={(e) => setUpiAmount(e.target.value)}
+                      placeholder="Leave blank for customer-entered amount"
+                      className="w-full px-3.5 py-2.5 rounded-2xl font-mono text-sm text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="upi-note"
+                      className="block text-xs font-semibold text-[#151617]"
+                    >
+                      Transaction Note (tn · Optional)
+                    </label>
+                    <input
+                      id="upi-note"
+                      type="text"
+                      value={upiNote}
+                      onChange={(e) => setUpiNote(e.target.value)}
+                      placeholder="e.g. Counter Payment"
+                      className="w-full px-3.5 py-2.5 rounded-2xl text-sm text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* MODE 6 FIELDS: WI-FI AUTO-CONNECT */}
+              {activeMode === "wifi" && (
+                <div className="space-y-3.5">
+                  <div className="space-y-1.5">
+                    <span className="block text-xs font-semibold text-[#151617]">
+                      Security Type
+                    </span>
+                    <div className="grid grid-cols-3 gap-1.5 p-1 rounded-full bg-[#EAECEB]">
+                      {(
+                        [
+                          { id: "WPA", label: "WPA / WPA2" },
+                          { id: "WEP", label: "WEP" },
+                          { id: "nopass", label: "None" },
+                        ] as const
+                      ).map((sec) => (
+                        <button
+                          key={sec.id}
+                          type="button"
+                          onClick={() => setWifiSecurity(sec.id)}
+                          className={`py-2 px-3 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                            wifiSecurity === sec.id
+                              ? "bg-[#212224] text-white shadow-xs"
+                              : "text-[#6A6D6B] hover:text-[#151617]"
+                          }`}
+                        >
+                          {sec.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="wifi-ssid"
+                        className="block text-xs font-semibold text-[#151617]"
+                      >
+                        Network Name / SSID *
+                      </label>
+                      <input
+                        id="wifi-ssid"
+                        type="text"
+                        required
+                        value={wifiSsid}
+                        onChange={(e) => setWifiSsid(e.target.value)}
+                        placeholder="e.g. VelvetCrust_Guest"
+                        className="w-full px-3.5 py-2.5 rounded-2xl text-sm text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none"
+                      />
+                    </div>
+
+                    {wifiSecurity !== "nopass" && (
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="wifi-pass"
+                          className="block text-xs font-semibold text-[#151617]"
+                        >
+                          Wi-Fi Password *
+                        </label>
+                        <div className="relative">
+                          <input
+                            id="wifi-pass"
+                            type={showWifiPassword ? "text" : "password"}
+                            required
+                            value={wifiPassword}
+                            onChange={(e) => setWifiPassword(e.target.value)}
+                            placeholder="Enter network password"
+                            className="w-full pl-3.5 pr-10 py-2.5 rounded-2xl font-mono text-sm text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowWifiPassword((p) => !p)}
+                            aria-label={
+                              showWifiPassword ? "Hide password" : "Show password"
+                            }
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6A6D6B] hover:text-[#151617] cursor-pointer"
+                          >
+                            {showWifiPassword ? (
+                              <EyeOff className="w-4 h-4" aria-hidden="true" />
+                            ) : (
+                              <Eye className="w-4 h-4" aria-hidden="true" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </section>
 
-            {/* Section 3: Custom QR & Print Appearance */}
+            {/* Section 2: Client Business Profile (Kept for Google Review mode for zero change in default flow) */}
+            {activeMode === "google_review" && (
+              <section
+                data-reveal-section
+                className="bg-white border border-[#E6E8E7] rounded-[28px] p-5 sm:p-6 space-y-4"
+              >
+                <div className="flex items-center gap-3 pb-3 border-b border-[#E6E8E7]">
+                  <span className="flex items-center justify-center w-8 h-8 rounded-full bg-[#D6E2FA] text-[#151617] text-xs font-bold">
+                    2
+                  </span>
+                  <div>
+                    <h2 className="font-heading text-base font-bold text-[#151617]">
+                      Client Business Profile
+                    </h2>
+                    <p className="text-xs text-[#6A6D6B]">
+                      Stored in Supabase for quick search and client tracking
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="business-name"
+                      className="block text-xs font-semibold text-[#151617]"
+                    >
+                      Business Name *
+                    </label>
+                    <input
+                      id="business-name"
+                      type="text"
+                      required
+                      value={businessName}
+                      onChange={(e) => handleBusinessNameChange(e.target.value)}
+                      placeholder="e.g. Royal Dental Clinic"
+                      className="w-full px-3.5 py-2.5 rounded-2xl text-sm text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none transition-colors"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="client-phone"
+                      className="block text-xs font-semibold text-[#151617]"
+                    >
+                      Client Phone / Notes
+                    </label>
+                    <input
+                      id="client-phone"
+                      type="text"
+                      value={clientPhone}
+                      onChange={(e) => setClientPhone(e.target.value)}
+                      placeholder="+91 98765 00000 · Counter Standee"
+                      className="w-full px-3.5 py-2.5 rounded-2xl text-sm text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none transition-colors"
+                    />
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* Section 3: Shared Custom QR & Print Appearance */}
             <section
               data-reveal-section
               className="bg-white border border-[#E6E8E7] rounded-[28px] p-5 sm:p-6 space-y-5"
             >
               <div className="flex items-center gap-3 pb-3 border-b border-[#E6E8E7]">
                 <span className="flex items-center justify-center w-8 h-8 rounded-full bg-[#F5E0C0] text-[#151617] text-xs font-bold">
-                  3
+                  {activeMode === "google_review" ? "3" : "2"}
                 </span>
                 <div>
                   <h2 className="font-heading text-base font-bold text-[#151617]">
@@ -767,11 +1844,7 @@ export function CardCreatorClient({
                     setLabelManuallyEdited(true);
                     setQrLabel(e.target.value);
                   }}
-                  placeholder={
-                    businessName.trim()
-                      ? `Review ${businessName.trim()}`
-                      : "Review [Business Name]"
-                  }
+                  placeholder={resolvedModeState.defaultBottomLabel}
                   className="w-full px-3.5 py-2.5 rounded-2xl text-sm text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none transition-colors"
                 />
               </div>
@@ -789,6 +1862,17 @@ export function CardCreatorClient({
               </button>
 
               <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5">
+                {activeMode === "vcard" && (
+                  <button
+                    type="button"
+                    onClick={handleDownloadVcfTest}
+                    className="tr-btn-press w-full sm:w-auto justify-center px-4 py-2.5 rounded-full bg-[#F5E0C0] hover:bg-[#ECD0A6] text-[#151617] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Download .vcf</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   disabled={downloading}
@@ -824,7 +1908,7 @@ export function CardCreatorClient({
             </div>
           </form>
 
-          {/* RIGHT COLUMN: Sticky Elevated Stone Sheet Live Preview */}
+          {/* RIGHT COLUMN: Shared Sticky Elevated Stone Sheet Live Preview */}
           <div
             id="qr-preview-panel"
             data-reveal-hero
@@ -842,45 +1926,59 @@ export function CardCreatorClient({
                     1000×1200px PNG export · ECC (H)
                   </p>
                 </div>
-                <span className="px-3 py-1 rounded-full bg-[#F5E0C0] text-[#151617] text-[11px] font-bold">
-                  Save to Activate
+                <span
+                  className={`px-3 py-1 rounded-full text-[11px] font-bold ${
+                    resolvedModeState.isReady
+                      ? "bg-[#F5E0C0] text-[#151617]"
+                      : "bg-white text-[#6A6D6B]"
+                  }`}
+                >
+                  {resolvedModeState.isReady ? "Ready to Export" : "Needs Input"}
                 </span>
               </div>
 
-              {/* QR Target Mode Switch */}
-              <div className="space-y-1.5">
-                <div className="grid grid-cols-2 p-1 rounded-full bg-white border border-[#E6E8E7]">
-                  <button
-                    type="button"
-                    onClick={() => setQrMode("dynamic")}
-                    className={`py-1.5 px-2 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-                      qrMode === "dynamic"
-                        ? "bg-[#212224] text-white shadow-xs"
-                        : "text-[#6A6D6B] hover:text-[#151617]"
-                    }`}
-                  >
-                    Dynamic Redirect
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setQrMode("direct")}
-                    className={`py-1.5 px-2 rounded-full text-xs font-semibold transition-all cursor-pointer ${
-                      qrMode === "direct"
-                        ? "bg-[#212224] text-white shadow-xs"
-                        : "text-[#6A6D6B] hover:text-[#151617]"
-                    }`}
-                  >
-                    Direct Google Link
-                  </button>
+              {/* Google Review Dynamic/Direct Mode Switch (unchanged default behavior) */}
+              {activeMode === "google_review" && (
+                <div className="space-y-1.5">
+                  <div className="grid grid-cols-2 p-1 rounded-full bg-white border border-[#E6E8E7]">
+                    <button
+                      type="button"
+                      onClick={() => setQrMode("dynamic")}
+                      className={`py-1.5 px-2 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                        qrMode === "dynamic"
+                          ? "bg-[#212224] text-white shadow-xs"
+                          : "text-[#6A6D6B] hover:text-[#151617]"
+                      }`}
+                    >
+                      Dynamic Redirect
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQrMode("direct")}
+                      className={`py-1.5 px-2 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                        qrMode === "direct"
+                          ? "bg-[#212224] text-white shadow-xs"
+                          : "text-[#6A6D6B] hover:text-[#151617]"
+                      }`}
+                    >
+                      Direct Google Link
+                    </button>
+                  </div>
                 </div>
-                <p className="text-[11px] text-[#6A6D6B]">
-                  {qrMode === "direct"
-                    ? normalizedDest
-                      ? "QR opens your Google link directly (skips redirect server; scan count won't track)."
-                      : "Enter a Destination Google Review URL above to encode it directly."
-                    : "QR opens your domain /slug and redirects to your Google link."}
-                </p>
-              </div>
+              )}
+
+              {/* Clear Validation State Banner when required mode fields are missing */}
+              {!resolvedModeState.isReady && resolvedModeState.validationMessage && (
+                <div
+                  role="status"
+                  className="rounded-2xl bg-[#F5E0C0]/80 border border-[#ECD0A6] px-3.5 py-2.5 flex items-start gap-2 text-xs text-[#151617]"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span className="font-medium">
+                    {resolvedModeState.validationMessage}
+                  </span>
+                </div>
+              )}
 
               {/* Physical Standee Mockup Frame */}
               <div className="relative w-full max-w-[350px] mx-auto rounded-[26px] bg-white border border-white p-6 flex flex-col items-center text-center gap-4 shadow-sm">
@@ -889,17 +1987,21 @@ export function CardCreatorClient({
                     TR<span className="text-[#C79C5B]">+</span> TapReview Suite
                   </span>
                   <span className="px-2.5 py-0.5 rounded-full bg-[#D6E2FA] text-[#151617] text-[10px] font-bold">
-                    NFC + QR
+                    {modeMeta.defaultBadge}
                   </span>
                 </div>
 
                 <p className="text-[11px] font-medium text-[#6A6D6B]">
-                  Tap phone here or scan QR
+                  {modeMeta.printFooter}
                 </p>
 
-                <div className="p-3 bg-[#F4F5F4] rounded-2xl border border-[#E6E8E7]">
+                <div
+                  className={`p-3 bg-[#F4F5F4] rounded-2xl border border-[#E6E8E7] transition-opacity ${
+                    resolvedModeState.isReady ? "opacity-100" : "opacity-55"
+                  }`}
+                >
                   <QrCodePreview
-                    url={qrEncodedUrl}
+                    url={resolvedModeState.encodedPayload}
                     color={qrColor}
                     colorMode={colorMode}
                     gradientColor={gradientColor}
@@ -915,25 +2017,48 @@ export function CardCreatorClient({
                   <h4 className="font-heading text-sm font-bold text-[#151617] truncate">
                     {effectiveLabel}
                   </h4>
-                  <div className="flex items-center justify-center gap-1 text-amber-500">
-                    {Array.from({ length: 5 }).map((_, idx) => (
-                      <Star
-                        key={idx}
-                        className="w-3.5 h-3.5 fill-amber-400 text-amber-500"
-                        aria-hidden="true"
-                      />
-                    ))}
-                    <span className="text-[11px] font-medium text-[#6A6D6B] ml-1">
-                      Google Reviews
-                    </span>
-                  </div>
+
+                  {activeMode === "google_review" && (
+                    <div className="flex items-center justify-center gap-1 text-amber-500">
+                      {Array.from({ length: 5 }).map((_, idx) => (
+                        <Star
+                          key={idx}
+                          className="w-3.5 h-3.5 fill-amber-400 text-amber-500"
+                          aria-hidden="true"
+                        />
+                      ))}
+                      <span className="text-[11px] font-medium text-[#6A6D6B] ml-1">
+                        Google Reviews
+                      </span>
+                    </div>
+                  )}
+
+                  {activeMode === "all_in_one" && hubForm.enabledServices.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-center gap-1 pt-0.5">
+                      {hubForm.enabledServices.map((serviceId) => {
+                        const svc = ALL_IN_ONE_SERVICES.find((s) => s.id === serviceId);
+                        return (
+                          <span
+                            key={serviceId}
+                            className="px-2 py-0.5 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] text-[10px] font-semibold text-[#151617]"
+                          >
+                            {svc?.shortLabel ?? serviceId}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+
                   <p className="font-mono text-[10px] text-[#6A6D6B] truncate pt-0.5">
-                    {qrMode === "direct" && normalizedDest
-                      ? normalizedDest.replace(/^https?:\/\//, "")
-                      : `${displayHost}/${cleanSlug}`}
+                    {resolvedModeState.previewFooterText}
                   </p>
                 </div>
               </div>
+
+              {/* Helper Caption Explaining iPhone & Android Scan Behavior */}
+              <p className="text-center text-xs font-medium text-[#151617] bg-white/75 px-3.5 py-2 rounded-2xl border border-white">
+                {modeMeta.helperCaption}
+              </p>
 
               {/* Action Buttons */}
               <div className="flex flex-col gap-2.5">

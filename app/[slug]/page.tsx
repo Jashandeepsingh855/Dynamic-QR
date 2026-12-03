@@ -3,12 +3,31 @@ import { redirect } from "next/navigation";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { Nfc, Mail, ShieldAlert } from "lucide-react";
 import { isSafeHttpUrl } from "@/lib/cards";
+import {
+  parseAllInOneHubPayload,
+  parseDynamicContactPayload,
+} from "@/lib/qr-modes";
+import { PublicAllInOneHub } from "@/components/PublicAllInOneHub";
+import { PublicContactCard } from "@/components/PublicContactCard";
 
 function getPublicSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return null;
   return createSupabaseClient(url, key, { auth: { persistSession: false } });
+}
+
+function trackCardScan(slug: string) {
+  after(async () => {
+    try {
+      const bgSupabase = getPublicSupabase();
+      if (bgSupabase) {
+        await bgSupabase.rpc("increment_card_scan", { card_slug: slug });
+      }
+    } catch {
+      // Ignore non-fatal scan counter errors
+    }
+  });
 }
 
 export default async function DynamicSlugRedirectPage({
@@ -38,19 +57,23 @@ export default async function DynamicSlugRedirectPage({
       card = legacyCard as { destination_url: string; is_active: boolean } | null;
     }
 
-    if (card && card.is_active && isSafeHttpUrl(card.destination_url)) {
-      after(async () => {
-        try {
-          const bgSupabase = getPublicSupabase();
-          if (bgSupabase) {
-            await bgSupabase.rpc("increment_card_scan", { card_slug: slug });
-          }
-        } catch {
-          // Ignore non-fatal scan counter errors
-        }
-      });
+    if (card && card.is_active) {
+      const hub = parseAllInOneHubPayload(card.destination_url);
+      if (hub) {
+        trackCardScan(slug);
+        return <PublicAllInOneHub hub={hub} slug={slug} />;
+      }
 
-      redirect(card.destination_url);
+      const contact = parseDynamicContactPayload(card.destination_url);
+      if (contact) {
+        trackCardScan(slug);
+        return <PublicContactCard contact={contact} slug={slug} />;
+      }
+
+      if (isSafeHttpUrl(card.destination_url)) {
+        trackCardScan(slug);
+        redirect(card.destination_url);
+      }
     }
   }
 

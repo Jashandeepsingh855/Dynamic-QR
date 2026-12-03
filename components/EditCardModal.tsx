@@ -14,6 +14,11 @@ import {
 } from "lucide-react";
 import { Card, QR_COLOR_SWATCHES } from "@/lib/types";
 import { isValidHexColor, normalizeDestinationUrl } from "@/lib/cards";
+import {
+  QR_MODES,
+  describeCardDestination,
+  isStructuredQrPayload,
+} from "@/lib/qr-modes";
 import { createClient } from "@/lib/supabase/client";
 import { downloadPrintReadyQrPng } from "@/lib/qr";
 import { LogoUploader } from "./LogoUploader";
@@ -61,6 +66,9 @@ export function EditCardModal({
 
   const cardUrl = `${origin}/${card.slug}`;
 
+  const destSummary = describeCardDestination(destinationUrl);
+  const qrPayload = destSummary.isOfflinePayload ? card.destination_url : cardUrl;
+
   function handleColorSelect(hex: string) {
     setQrColor(hex);
     setHexInput(hex.toUpperCase());
@@ -74,7 +82,9 @@ export function EditCardModal({
       return;
     }
 
-    const safeUrl = normalizeDestinationUrl(destinationUrl);
+    const safeUrl = isStructuredQrPayload(destinationUrl)
+      ? destinationUrl
+      : normalizeDestinationUrl(destinationUrl);
     if (!safeUrl) {
       showToast("Enter a valid http:// or https:// destination URL.", "error");
       return;
@@ -118,11 +128,13 @@ export function EditCardModal({
   async function handleDownloadQr() {
     setDownloading(true);
     try {
+      const modeMeta = QR_MODES.find((m) => m.id === destSummary.mode);
       await downloadPrintReadyQrPng({
-        url: cardUrl,
+        url: qrPayload,
         qrColor,
         logoUrl,
         labelText: qrLabel.trim() || `Review ${businessName}`,
+        subtitleText: modeMeta?.printFooter,
         slug: card.slug,
       });
       showToast("Downloaded updated 1000×1200px print QR.");
@@ -192,14 +204,21 @@ export function EditCardModal({
           onSubmit={handleSave}
           className="px-6 py-4 overflow-y-auto space-y-4 flex-1"
         >
-          {/* Destination URL */}
+          {/* Destination URL / Mode Payload */}
           <div className="space-y-1.5">
-            <label
-              htmlFor="edit-dest-url"
-              className="block text-xs font-semibold text-[#151617]"
-            >
-              Destination Google Review URL *
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="edit-dest-url"
+                className="block text-xs font-semibold text-[#151617]"
+              >
+                {destSummary.isHttpLink
+                  ? "Destination URL *"
+                  : `${destSummary.modeLabel} Payload *`}
+              </label>
+              <span className="px-2.5 py-0.5 rounded-full bg-[#D6E2FA]/75 text-[#151617] text-[10px] font-bold">
+                {destSummary.modeLabel}
+              </span>
+            </div>
             <div className="flex gap-2">
               <div className="relative flex-1">
                 <Globe
@@ -208,22 +227,24 @@ export function EditCardModal({
                 />
                 <input
                   id="edit-dest-url"
-                  type="url"
+                  type={destSummary.isHttpLink ? "url" : "text"}
                   required
                   value={destinationUrl}
                   onChange={(e) => setDestinationUrl(e.target.value)}
                   className="w-full pl-9 pr-3 py-2 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] font-mono text-xs text-[#151617] focus:bg-white focus:border-[#151617] focus:outline-none"
                 />
               </div>
-              <a
-                href={normalizeDestinationUrl(destinationUrl) || "#"}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="tr-btn-press px-3.5 py-2 rounded-full bg-[#F4F5F4] hover:bg-[#EAECEB] border border-[#E6E8E7] text-[#151617] text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap"
-              >
-                <span>Test</span>
-                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-              </a>
+              {destSummary.isHttpLink && (
+                <a
+                  href={normalizeDestinationUrl(destinationUrl) || "#"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="tr-btn-press px-3.5 py-2 rounded-full bg-[#F4F5F4] hover:bg-[#EAECEB] border border-[#E6E8E7] text-[#151617] text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                >
+                  <span>Test</span>
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                </a>
+              )}
             </div>
           </div>
 
@@ -351,7 +372,7 @@ export function EditCardModal({
 
             <div className="flex flex-col items-center justify-center p-3 rounded-2xl border border-[#E6E8E7] bg-[#EAECEB]">
               <QrCodePreview
-                url={cardUrl}
+                url={qrPayload}
                 color={qrColor}
                 logoUrl={logoUrl}
                 size={112}

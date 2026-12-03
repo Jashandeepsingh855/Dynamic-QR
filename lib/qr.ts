@@ -16,6 +16,7 @@ export interface QrStyleConfig {
 
 export interface QrExportOptions extends QrStyleConfig {
   labelText?: string | null;
+  subtitleText?: string | null;
   slug: string;
 }
 
@@ -188,6 +189,7 @@ export async function downloadPrintReadyQrPng({
   logoUrl,
   logoBadgeShape = "rounded",
   labelText,
+  subtitleText,
   slug,
 }: QrExportOptions): Promise<void> {
   const { default: QRCodeStyling } = await import("qr-code-styling");
@@ -268,7 +270,11 @@ export async function downloadPrintReadyQrPng({
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.font = `600 24px "JetBrains Mono", ui-monospace, monospace`;
-    ctx.fillText("TAP NFC OR SCAN QR TO REVIEW", canvas.width / 2, 1085);
+    ctx.fillText(
+      (subtitleText || "TAP NFC OR SCAN QR TO REVIEW").trim().toUpperCase(),
+      canvas.width / 2,
+      1085
+    );
 
     const pngUrl = canvas.toDataURL("image/png");
     const link = document.createElement("a");

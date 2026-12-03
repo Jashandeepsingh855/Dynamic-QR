@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { Card } from "@/lib/types";
 import { computeDashboardStats } from "@/lib/cards";
+import { QR_MODES, describeCardDestination } from "@/lib/qr-modes";
 import {
   computeMonthlySalesBreakdown,
   computeServicePendingSummary,
@@ -180,14 +181,22 @@ export function DashboardClient({
     }
   }
 
+  function getCardQrPayload(card: Card): string {
+    const info = describeCardDestination(card.destination_url);
+    return info.isOfflinePayload ? card.destination_url : `${origin}/${card.slug}`;
+  }
+
   async function handleDownloadQr(card: Card) {
     setDownloadingId(card.id);
     try {
+      const info = describeCardDestination(card.destination_url);
+      const modeMeta = QR_MODES.find((m) => m.id === info.mode);
       await downloadPrintReadyQrPng({
-        url: `${origin}/${card.slug}`,
+        url: getCardQrPayload(card),
         qrColor: card.qr_color || "#151617",
         logoUrl: card.logo_url,
         labelText: card.qr_label || `Review ${card.business_name}`,
+        subtitleText: modeMeta?.printFooter,
         slug: card.slug,
       });
       showToast(`Downloaded 1000×1200px PNG for ${card.business_name}.`);
@@ -701,7 +710,7 @@ export function DashboardClient({
               {/* Mobile / Tablet Card View */}
               <div className="lg:hidden divide-y divide-[#E6E8E7]">
                 {filteredCards.map((card) => {
-                  const cleanDest = card.destination_url.replace(/^https?:\/\//, "");
+                  const destInfo = describeCardDestination(card.destination_url);
                   const initials = card.business_name.slice(0, 2).toUpperCase();
                   return (
                     <div
@@ -779,15 +788,26 @@ export function DashboardClient({
                             </a>
                           </div>
                         </div>
-                        <a
-                          href={card.destination_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-xs text-[#6A6D6B] hover:text-[#151617] inline-flex items-center gap-1 max-w-full truncate"
-                        >
-                          <span className="truncate">{cleanDest}</span>
-                          <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
-                        </a>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="px-2.5 py-0.5 rounded-full bg-[#D6E2FA]/75 text-[#151617] text-[10px] font-bold">
+                            {destInfo.modeLabel}
+                          </span>
+                          {destInfo.isHttpLink ? (
+                            <a
+                              href={card.destination_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs text-[#6A6D6B] hover:text-[#151617] inline-flex items-center gap-1 min-w-0 truncate"
+                            >
+                              <span className="truncate">{destInfo.displayUrl}</span>
+                              <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            </a>
+                          ) : (
+                            <span className="text-xs font-mono text-[#6A6D6B] truncate">
+                              {destInfo.displayUrl}
+                            </span>
+                          )}
+                        </div>
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 pt-1">
@@ -847,11 +867,8 @@ export function DashboardClient({
                   </thead>
                   <tbody className="divide-y divide-[#E6E8E7] text-sm">
                     {filteredCards.map((card) => {
-                      const cardUrl = `${origin}/${card.slug}`;
-                      const cleanDest = card.destination_url.replace(
-                        /^https?:\/\//,
-                        ""
-                      );
+                      const cardUrl = getCardQrPayload(card);
+                      const destInfo = describeCardDestination(card.destination_url);
                       const initials = card.business_name
                         .slice(0, 2)
                         .toUpperCase();
@@ -918,17 +935,26 @@ export function DashboardClient({
                                   <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                                 </a>
                               </div>
-                              <div>
-                                <a
-                                  href={card.destination_url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 text-[#6A6D6B] hover:text-[#151617] text-xs max-w-full group"
-                                >
-                                  <span className="truncate max-w-[280px] group-hover:underline">
-                                    {cleanDest}
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="px-2 py-0.5 rounded-full bg-[#D6E2FA]/75 text-[#151617] text-[10px] font-bold shrink-0">
+                                  {destInfo.modeLabel}
+                                </span>
+                                {destInfo.isHttpLink ? (
+                                  <a
+                                    href={card.destination_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-[#6A6D6B] hover:text-[#151617] text-xs min-w-0 group"
+                                  >
+                                    <span className="truncate max-w-[220px] group-hover:underline">
+                                      {destInfo.displayUrl}
+                                    </span>
+                                  </a>
+                                ) : (
+                                  <span className="text-xs font-mono text-[#6A6D6B] truncate max-w-[220px]">
+                                    {destInfo.displayUrl}
                                   </span>
-                                </a>
+                                )}
                               </div>
                             </div>
                           </td>
@@ -1082,7 +1108,7 @@ export function DashboardClient({
             <div className="p-6 flex flex-col items-center text-center gap-4">
               <div className="p-4 rounded-[24px] bg-white border border-[#E6E8E7] shadow-xs">
                 <QrCodePreview
-                  url={`${origin}/${previewCard.slug}`}
+                  url={getCardQrPayload(previewCard)}
                   color={previewCard.qr_color || "#151617"}
                   logoUrl={previewCard.logo_url}
                   size={215}
@@ -1093,17 +1119,27 @@ export function DashboardClient({
                 <p className="font-heading text-sm font-bold text-[#151617] truncate">
                   {previewCard.qr_label || `Review ${previewCard.business_name}`}
                 </p>
-                <a
-                  href={previewCard.destination_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1 font-mono text-xs text-[#6A6D6B] hover:text-[#151617] hover:underline max-w-full"
-                >
-                  <span className="truncate">
-                    {previewCard.destination_url.replace(/^https?:\/\//, "")}
-                  </span>
-                  <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
-                </a>
+                {(() => {
+                  const info = describeCardDestination(previewCard.destination_url);
+                  if (info.isHttpLink) {
+                    return (
+                      <a
+                        href={previewCard.destination_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-1 font-mono text-xs text-[#6A6D6B] hover:text-[#151617] hover:underline max-w-full"
+                      >
+                        <span className="truncate">{info.displayUrl}</span>
+                        <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      </a>
+                    );
+                  }
+                  return (
+                    <p className="font-mono text-xs text-[#6A6D6B] truncate">
+                      {info.modeLabel} · {info.displayUrl}
+                    </p>
+                  );
+                })()}
               </div>
 
               <div className="w-full flex items-center gap-2 pt-1">
