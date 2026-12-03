@@ -14,8 +14,10 @@ import {
   MessageSquare,
   Phone,
   Star,
+  ChevronDown,
 } from "lucide-react";
 import {
+  buildUpiAppLinks,
   buildVCardString,
   type ResolvedAllInOneHub,
 } from "@/lib/qr-modes";
@@ -34,6 +36,16 @@ export function PublicAllInOneHub({
 }: PublicAllInOneHubProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [copiedUpi, setCopiedUpi] = useState(false);
+  const [showUpiApps, setShowUpiApps] = useState(false);
+
+  const upiAppLinks = hub.upi
+    ? buildUpiAppLinks({
+        upiId: hub.upi.upiId,
+        payeeName: hub.upi.payeeName,
+        fixedAmount: hub.upi.fixedAmount,
+        note: hub.upi.note,
+      })
+    : null;
 
   useEditorialReveal(
     containerRef,
@@ -305,16 +317,24 @@ export function PublicAllInOneHub({
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
-            <a
-              href={hub.upi.uri}
-              className="tr-btn-press flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full bg-[#212224] hover:bg-[#151617] text-white text-xs font-semibold whitespace-nowrap"
+            <button
+              type="button"
+              aria-expanded={showUpiApps}
+              onClick={() => setShowUpiApps((prev) => !prev)}
+              className="tr-btn-press flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full bg-[#212224] hover:bg-[#151617] text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
             >
               <IndianRupee
                 className="w-3.5 h-3.5 text-[#F5E0C0] shrink-0"
                 aria-hidden="true"
               />
               <span>Pay via App</span>
-            </a>
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-[#F5E0C0] transition-transform shrink-0 ${
+                  showUpiApps ? "rotate-180" : ""
+                }`}
+                aria-hidden="true"
+              />
+            </button>
             <button
               type="button"
               onClick={handleCopyUpi}
@@ -336,6 +356,48 @@ export function PublicAllInOneHub({
               )}
             </button>
           </div>
+
+          {showUpiApps && upiAppLinks && (
+            <div className="rounded-2xl bg-[#F4F5F4] border border-[#E6E8E7] p-3 space-y-2">
+              <p className="text-[11px] font-bold text-[#151617]">
+                Choose your UPI app
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { label: "Google Pay", href: upiAppLinks.gpay, dot: "#1A73E8" },
+                  { label: "PhonePe", href: upiAppLinks.phonepe, dot: "#5F259F" },
+                  { label: "Paytm", href: upiAppLinks.paytm, dot: "#00BAF2" },
+                  { label: "BHIM UPI", href: upiAppLinks.bhim, dot: "#F37021" },
+                ].map((app) => (
+                  <a
+                    key={app.label}
+                    href={app.href}
+                    className="tr-btn-press flex items-center justify-between gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-white hover:bg-[#EAECEB]/75 border border-[#E6E8E7] text-[11px] sm:text-xs font-semibold text-[#151617]"
+                  >
+                    <span className="inline-flex items-center gap-1.5 sm:gap-2 min-w-0">
+                      <span
+                        className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: app.dot }}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">{app.label}</span>
+                    </span>
+                    <ArrowUpRight
+                      className="hidden sm:block w-3 h-3 text-[#6A6D6B] shrink-0"
+                      aria-hidden="true"
+                    />
+                  </a>
+                ))}
+              </div>
+              <a
+                href={upiAppLinks.generic}
+                className="tr-btn-press flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white hover:bg-[#EAECEB]/75 border border-[#E6E8E7] text-[11px] font-semibold text-[#6A6D6B] hover:text-[#151617]"
+              >
+                <span>Other UPI App (System Chooser)</span>
+                <ArrowUpRight className="w-3 h-3 shrink-0" aria-hidden="true" />
+              </a>
+            </div>
+          )}
         </div>
       )}
 

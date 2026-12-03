@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildStandeeUpiUri,
+  buildUpiAppLinks,
   buildVCardString,
   buildWhatsAppChatUrl,
   buildWifiQrString,
@@ -120,6 +121,33 @@ test("buildStandeeUpiUri constructs open-amount and fixed-amount NPCI URIs", () 
   assert.equal(
     buildStandeeUpiUri({ upiId: "invalid-upi", payeeName: "Studio" }),
     null
+  );
+
+  const appLinks = buildUpiAppLinks({
+    upiId: "studio@okaxis",
+    payeeName: "Studio North",
+    fixedAmount: "150",
+  });
+  assert.ok(appLinks);
+  assert.equal(
+    appLinks.gpay,
+    "tez://upi/pay?pa=studio%40okaxis&pn=Studio%20North&am=150.00&cu=INR"
+  );
+  assert.equal(
+    appLinks.phonepe,
+    "phonepe://pay?pa=studio%40okaxis&pn=Studio%20North&am=150.00&cu=INR"
+  );
+  assert.equal(
+    appLinks.paytm,
+    "paytmmp://pay?pa=studio%40okaxis&pn=Studio%20North&am=150.00&cu=INR"
+  );
+  assert.equal(
+    appLinks.bhim,
+    "bhim://upi/pay?pa=studio%40okaxis&pn=Studio%20North&am=150.00&cu=INR"
+  );
+  assert.equal(
+    appLinks.generic,
+    "upi://pay?pa=studio%40okaxis&pn=Studio%20North&am=150.00&cu=INR"
   );
 });
 

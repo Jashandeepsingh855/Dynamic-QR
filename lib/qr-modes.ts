@@ -390,8 +390,15 @@ export function buildWhatsAppChatUrl(
   return `https://wa.me/${digits}?text=${encodeURIComponent(trimmedMsg)}`;
 }
 
-/** Build NPCI standard UPI URI (`upi://pay?pa=...&pn=...&cu=INR`), with optional fixed `am` and `tn`. */
-export function buildStandeeUpiUri(params: {
+export interface UpiAppLinks {
+  gpay: string;
+  phonepe: string;
+  paytm: string;
+  bhim: string;
+  generic: string;
+}
+
+function buildStandeeUpiQuery(params: {
   upiId: string;
   payeeName: string;
   fixedAmount?: string | number;
@@ -425,7 +432,40 @@ export function buildStandeeUpiUri(params: {
     parts.push(`tn=${encodeURIComponent(tn)}`);
   }
 
-  return `upi://pay?${parts.join("&")}`;
+  return parts.join("&");
+}
+
+/** Build NPCI standard UPI URI (`upi://pay?pa=...&pn=...&cu=INR`), with optional fixed `am` and `tn`. */
+export function buildStandeeUpiUri(params: {
+  upiId: string;
+  payeeName: string;
+  fixedAmount?: string | number;
+  note?: string;
+}): string | null {
+  const query = buildStandeeUpiQuery(params);
+  return query ? `upi://pay?${query}` : null;
+}
+
+/**
+ * Build app-specific UPI deep links (`tez://`, `phonepe://`, `paytmmp://`, `bhim://`)
+ * so mobile browsers let the customer pick their installed UPI app directly instead
+ * of WhatsApp hijacking the generic `upi://` scheme on iOS/Android.
+ */
+export function buildUpiAppLinks(params: {
+  upiId: string;
+  payeeName: string;
+  fixedAmount?: string | number;
+  note?: string;
+}): UpiAppLinks | null {
+  const query = buildStandeeUpiQuery(params);
+  if (!query) return null;
+  return {
+    gpay: `tez://upi/pay?${query}`,
+    phonepe: `phonepe://pay?${query}`,
+    paytm: `paytmmp://pay?${query}`,
+    bhim: `bhim://upi/pay?${query}`,
+    generic: `upi://pay?${query}`,
+  };
 }
 
 function escapeWifiField(value: string): string {
