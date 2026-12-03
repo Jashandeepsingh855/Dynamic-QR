@@ -1842,7 +1842,7 @@ export function CardCreatorClient({
                             setHexInput(val);
                             if (isValidHexColor(val)) setQrColor(val);
                           }}
-                          className="w-24 px-2.5 py-2 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] font-mono text-xs text-[#151617] uppercase font-semibold text-center focus:bg-white focus:border-[#151617] focus:outline-none"
+                          className="w-28 sm:w-24 px-2.5 py-2 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] font-mono text-xs text-[#151617] uppercase font-semibold text-center focus:bg-white focus:border-[#151617] focus:outline-none"
                         />
                       </div>
                     </div>
@@ -1904,7 +1904,7 @@ export function CardCreatorClient({
                               setHexInput(val);
                               if (isValidHexColor(val)) setQrColor(val);
                             }}
-                            className="w-22 px-2 py-1.5 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] font-mono text-xs text-[#151617] uppercase font-semibold text-center"
+                            className="w-28 sm:w-22 px-2 py-1.5 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] font-mono text-xs text-[#151617] uppercase font-semibold text-center"
                           />
                         </div>
                       </div>
@@ -1939,7 +1939,7 @@ export function CardCreatorClient({
                               setGradientHexInput(val);
                               if (isValidHexColor(val)) setGradientColor(val);
                             }}
-                            className="w-22 px-2 py-1.5 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] font-mono text-xs text-[#151617] uppercase font-semibold text-center"
+                            className="w-28 sm:w-22 px-2 py-1.5 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] font-mono text-xs text-[#151617] uppercase font-semibold text-center"
                           />
                         </div>
                       </div>

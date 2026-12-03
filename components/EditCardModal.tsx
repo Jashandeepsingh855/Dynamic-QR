@@ -348,7 +348,7 @@ export function EditCardModal({
                       if (isValidHexColor(val)) setQrColor(val);
                     }}
                     aria-label="Custom QR hex color"
-                    className="w-20 px-2 py-1.5 rounded-full border border-[#E6E8E7] bg-[#F4F5F4] font-mono text-xs font-semibold text-center text-[#151617]"
+                    className="w-28 sm:w-20 px-2 py-1.5 rounded-full border border-[#E6E8E7] bg-[#F4F5F4] font-mono text-xs font-semibold text-center text-[#151617]"
                   />
                 </div>
               </div>

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { SmoothScrollProvider } from "@/components/SmoothScrollProvider";
@@ -26,6 +26,11 @@ export const metadata: Metadata = {
   title: "TapReview Suite — Modular Agency Operating Console",
   description:
     "All-in-one agency operating suite for dynamic QR & NFC review standees, 3-page UPI PDF invoices, client job tracking, and upcoming modular studio tools.",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
