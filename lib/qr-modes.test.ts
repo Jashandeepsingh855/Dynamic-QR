@@ -131,7 +131,7 @@ test("buildStandeeUpiUri constructs open-amount and fixed-amount NPCI URIs", () 
   assert.ok(appLinks);
   assert.equal(
     appLinks.gpay,
-    "tez://upi/pay?pa=studio%40okaxis&pn=Studio%20North&am=150.00&cu=INR"
+    "gpay://upi/pay?pa=studio%40okaxis&pn=Studio%20North&am=150.00&cu=INR"
   );
   assert.equal(
     appLinks.phonepe,
@@ -148,6 +148,15 @@ test("buildStandeeUpiUri constructs open-amount and fixed-amount NPCI URIs", () 
   assert.equal(
     appLinks.generic,
     "upi://pay?pa=studio%40okaxis&pn=Studio%20North&am=150.00&cu=INR"
+  );
+  assert.equal(appLinks.apps.length, 4);
+  assert.match(
+    appLinks.apps[1].androidIntentUri,
+    /^intent:\/\/pay\?.*package=com\.phonepe\.app.*S\.browser_fallback_url=https%3A%2F%2Fplay\.google\.com/
+  );
+  assert.equal(
+    appLinks.apps[0].appStoreUrl,
+    "https://apps.apple.com/in/app/google-pay-upi-cards-loans/id1193357041"
   );
 });
 

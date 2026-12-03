@@ -390,13 +390,59 @@ export function buildWhatsAppChatUrl(
   return `https://wa.me/${digits}?text=${encodeURIComponent(trimmedMsg)}`;
 }
 
+export type UpiAppId = "gpay" | "phonepe" | "paytm" | "bhim";
+
+export interface UpiAppOption {
+  id: UpiAppId;
+  name: string;
+  iosUri: string;
+  androidIntentUri: string;
+  playStoreUrl: string;
+  appStoreUrl: string;
+}
+
 export interface UpiAppLinks {
   gpay: string;
   phonepe: string;
   paytm: string;
   bhim: string;
   generic: string;
+  apps: UpiAppOption[];
 }
+
+const UPI_APP_PACKAGES: Record<
+  UpiAppId,
+  { name: string; iosScheme: string; androidPackage: string; appStoreUrl: string }
+> = {
+  gpay: {
+    name: "Google Pay",
+    iosScheme: "gpay://upi/pay",
+    androidPackage: "com.google.android.apps.nbu.paisa.user",
+    appStoreUrl:
+      "https://apps.apple.com/in/app/google-pay-upi-cards-loans/id1193357041",
+  },
+  phonepe: {
+    name: "PhonePe",
+    iosScheme: "phonepe://pay",
+    androidPackage: "com.phonepe.app",
+    appStoreUrl:
+      "https://apps.apple.com/in/app/phonepe-upi-payment-app/id1170000821",
+  },
+  paytm: {
+    name: "Paytm",
+    iosScheme: "paytmmp://pay",
+    androidPackage: "net.one97.paytm",
+    appStoreUrl:
+      "https://apps.apple.com/in/app/paytm-secure-upi-payments/id473941650",
+  },
+  bhim: {
+    name: "BHIM",
+    iosScheme: "bhim://upi/pay",
+    androidPackage: "in.org.npci.upiapp",
+    appStoreUrl:
+      "https://apps.apple.com/in/app/bhim-bharats-own-payments-app/id1200393811",
+  },
+};
 
 function buildStandeeUpiQuery(params: {
   upiId: string;
@@ -447,9 +493,9 @@ export function buildStandeeUpiUri(params: {
 }
 
 /**
- * Build app-specific UPI deep links (`tez://`, `phonepe://`, `paytmmp://`, `bhim://`)
- * so mobile browsers let the customer pick their installed UPI app directly instead
- * of WhatsApp hijacking the generic `upi://` scheme on iOS/Android.
+ * Build app-specific UPI deep links for iOS (`gpay://`, `phonepe://`, `paytmmp://`, `bhim://`),
+ * Android `intent://` URLs with automatic Google Play Store fallback (`S.browser_fallback_url`),
+ * and official Apple App Store / Google Play Store URLs when the app is not installed.
  */
 export function buildUpiAppLinks(params: {
   upiId: string;
@@ -459,12 +505,33 @@ export function buildUpiAppLinks(params: {
 }): UpiAppLinks | null {
   const query = buildStandeeUpiQuery(params);
   if (!query) return null;
+
+  const apps: UpiAppOption[] = (["gpay", "phonepe", "paytm", "bhim"] as const).map(
+    (id) => {
+      const meta = UPI_APP_PACKAGES[id];
+      const playStoreUrl = `https://play.google.com/store/apps/details?id=${meta.androidPackage}`;
+      const androidIntentUri = `intent://pay?${query}#Intent;scheme=upi;package=${
+        meta.androidPackage
+      };S.browser_fallback_url=${encodeURIComponent(playStoreUrl)};end`;
+
+      return {
+        id,
+        name: meta.name,
+        iosUri: `${meta.iosScheme}?${query}`,
+        androidIntentUri,
+        playStoreUrl,
+        appStoreUrl: meta.appStoreUrl,
+      };
+    }
+  );
+
   return {
-    gpay: `tez://upi/pay?${query}`,
-    phonepe: `phonepe://pay?${query}`,
-    paytm: `paytmmp://pay?${query}`,
-    bhim: `bhim://upi/pay?${query}`,
+    gpay: apps[0].iosUri,
+    phonepe: apps[1].iosUri,
+    paytm: apps[2].iosUri,
+    bhim: apps[3].iosUri,
     generic: `upi://pay?${query}`,
+    apps,
   };
 }
 

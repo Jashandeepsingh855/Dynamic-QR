@@ -20,7 +20,9 @@ import {
   buildUpiAppLinks,
   buildVCardString,
   type ResolvedAllInOneHub,
+  type UpiAppOption,
 } from "@/lib/qr-modes";
+import { UpiAppLogo } from "./UpiAppLogos";
 import { useEditorialReveal } from "@/lib/useEditorialReveal";
 
 interface PublicAllInOneHubProps {
@@ -37,6 +39,7 @@ export function PublicAllInOneHub({
   const containerRef = useRef<HTMLDivElement>(null);
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [showUpiApps, setShowUpiApps] = useState(false);
+  const [fallbackApp, setFallbackApp] = useState<UpiAppOption | null>(null);
 
   const upiAppLinks = hub.upi
     ? buildUpiAppLinks({
@@ -93,6 +96,62 @@ export function PublicAllInOneHub({
     } catch {
       // Ignore if clipboard API unavailable
     }
+  }
+
+  function handleOpenUpiApp(app: UpiAppOption) {
+    setFallbackApp(app);
+
+    const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+    const isIos =
+      /iPad|iPhone|iPod/i.test(ua) ||
+      (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+    const isAndroid = /Android/i.test(ua);
+
+    if (!isIos && !isAndroid) {
+      window.open(app.playStoreUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+
+    if (isAndroid) {
+      // Android intent:// opens the selected app directly or falls back to Play Store natively
+      window.location.assign(app.androidIntentUri);
+      return;
+    }
+
+    // iOS: attempt app-specific scheme and redirect to Apple App Store if app did not open
+    let appOpened = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const cleanup = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      document.removeEventListener("visibilitychange", markOpened);
+      window.removeEventListener("pagehide", markOpened);
+      window.removeEventListener("blur", markOpened);
+    };
+
+    const markOpened = () => {
+      if (document.hidden) {
+        appOpened = true;
+        cleanup();
+      }
+    };
+
+    document.addEventListener("visibilitychange", markOpened);
+    window.addEventListener("pagehide", markOpened);
+    window.addEventListener("blur", markOpened);
+
+    timer = setTimeout(() => {
+      const opened = appOpened || document.hidden;
+      cleanup();
+      if (!opened) {
+        window.location.assign(app.appStoreUrl);
+      }
+    }, 1400);
+
+    window.location.assign(app.iosUri);
   }
 
   const card = (
@@ -358,37 +417,56 @@ export function PublicAllInOneHub({
           </div>
 
           {showUpiApps && upiAppLinks && (
-            <div className="rounded-2xl bg-[#F4F5F4] border border-[#E6E8E7] p-3 space-y-2">
-              <p className="text-[11px] font-bold text-[#151617]">
-                Choose your UPI app
-              </p>
+            <div className="rounded-2xl bg-[#F4F5F4] border border-[#E6E8E7] p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-bold text-[#151617]">
+                  Choose your UPI app
+                </p>
+                <span className="text-[10px] font-medium text-[#6A6D6B]">
+                  Redirects to store if not installed
+                </span>
+              </div>
               <div className="grid grid-cols-2 gap-2">
-                {[
-                  { label: "Google Pay", href: upiAppLinks.gpay, dot: "#1A73E8" },
-                  { label: "PhonePe", href: upiAppLinks.phonepe, dot: "#5F259F" },
-                  { label: "Paytm", href: upiAppLinks.paytm, dot: "#00BAF2" },
-                  { label: "BHIM UPI", href: upiAppLinks.bhim, dot: "#F37021" },
-                ].map((app) => (
-                  <a
-                    key={app.label}
-                    href={app.href}
-                    className="tr-btn-press flex items-center justify-between gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-white hover:bg-[#EAECEB]/75 border border-[#E6E8E7] text-[11px] sm:text-xs font-semibold text-[#151617]"
+                {upiAppLinks.apps.map((app) => (
+                  <button
+                    key={app.id}
+                    type="button"
+                    aria-label={`Pay with ${app.name}`}
+                    onClick={() => handleOpenUpiApp(app)}
+                    className="tr-btn-press flex items-center justify-center px-3 py-2.5 rounded-xl bg-white hover:bg-[#EAECEB]/75 border border-[#E6E8E7] cursor-pointer"
                   >
-                    <span className="inline-flex items-center gap-1.5 sm:gap-2 min-w-0">
-                      <span
-                        className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: app.dot }}
-                        aria-hidden="true"
-                      />
-                      <span className="truncate">{app.label}</span>
-                    </span>
-                    <ArrowUpRight
-                      className="hidden sm:block w-3 h-3 text-[#6A6D6B] shrink-0"
-                      aria-hidden="true"
-                    />
-                  </a>
+                    <UpiAppLogo appId={app.id} />
+                  </button>
                 ))}
               </div>
+
+              {fallbackApp && (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-[#E6E8E7] text-[11px]">
+                  <span className="font-medium text-[#6A6D6B]">
+                    Need {fallbackApp.name}?
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={fallbackApp.appStoreUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-bold text-[#151617] underline decoration-[#B9BCBA] hover:decoration-[#151617]"
+                    >
+                      App Store
+                    </a>
+                    <span className="text-[#B9BCBA]">·</span>
+                    <a
+                      href={fallbackApp.playStoreUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-bold text-[#151617] underline decoration-[#B9BCBA] hover:decoration-[#151617]"
+                    >
+                      Play Store
+                    </a>
+                  </div>
+                </div>
+              )}
+
               <a
                 href={upiAppLinks.generic}
                 className="tr-btn-press flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white hover:bg-[#EAECEB]/75 border border-[#E6E8E7] text-[11px] font-semibold text-[#6A6D6B] hover:text-[#151617]"
