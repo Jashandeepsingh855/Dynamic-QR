@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   extractCidFromUrl,
+  extractMapsPreviewPlaceUrl,
   extractPlaceIdFromHtml,
   extractPlaceIdFromUrl,
   isAllowedGoogleFetchHost,
@@ -44,6 +45,7 @@ test("resolveReviewLinkFromData follows exact Place ID -> HTML -> CID -> passthr
     '{"other":"ChIJZZZZZZZZZZZZZZZZZZZZZZZ"}'
   );
   assert.deepEqual(fromUrl, {
+    ok: true,
     type: "writereview",
     placeId: "ChIJN1t_tDeuEmsRUsoyG83frY4",
     reviewUrl:
@@ -55,6 +57,7 @@ test("resolveReviewLinkFromData follows exact Place ID -> HTML -> CID -> passthr
     '<script>window.APP_DATA=["ChIJN1t_tDeuEmsRUsoyG83frY4"];</script>'
   );
   assert.deepEqual(fromHtml, {
+    ok: true,
     type: "writereview",
     placeId: "ChIJN1t_tDeuEmsRUsoyG83frY4",
     reviewUrl:
@@ -66,6 +69,7 @@ test("resolveReviewLinkFromData follows exact Place ID -> HTML -> CID -> passthr
     "<html><body>No ChIJ here</body></html>"
   );
   assert.deepEqual(fromCid, {
+    ok: true,
     type: "cid",
     cid: BigInt("0xdeadbeef").toString(10),
     reviewUrl: `https://maps.google.com/?cid=${BigInt("0xdeadbeef").toString(10)}`,
@@ -73,8 +77,11 @@ test("resolveReviewLinkFromData follows exact Place ID -> HTML -> CID -> passthr
 
   const passthrough = resolveReviewLinkFromData("https://example.com/reviews");
   assert.deepEqual(passthrough, {
+    ok: false,
     type: "passthrough",
     reviewUrl: "https://example.com/reviews",
+    message:
+      "Could not extract Place ID automatically; kept original Maps link.",
   });
 });
 
@@ -84,6 +91,16 @@ test("extractPlaceIdFromHtml requires 20+ trailing chars", () => {
     extractPlaceIdFromHtml("foo ChIJ12345678901234567890 bar"),
     "ChIJ12345678901234567890"
   );
+});
+
+test("extractMapsPreviewPlaceUrl decodes &amp; and restricts to www.google.com/maps/preview/place", () => {
+  const sampleHtml =
+    '<link href="/maps/preview/place?authuser=0&amp;hl=en&amp;pb=%211m1" as="fetch">';
+  assert.equal(
+    extractMapsPreviewPlaceUrl(sampleHtml),
+    "https://www.google.com/maps/preview/place?authuser=0&hl=en&pb=%211m1"
+  );
+  assert.equal(extractMapsPreviewPlaceUrl("<div>no preview</div>"), null);
 });
 
 test("Google Maps host checks & SSRF allowlist behave safely", () => {

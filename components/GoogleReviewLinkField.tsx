@@ -1,23 +1,19 @@
 "use client";
 
+import { useState } from "react";
 import {
-  useEffect,
-  useRef,
-  useState,
-  type ClipboardEvent,
-} from "react";
-import {
+  AlertTriangle,
   Check,
   CheckCircle2,
   Copy,
   ExternalLink,
   Globe,
   Loader2,
+  Sparkles,
 } from "lucide-react";
 import { normalizeDestinationUrl } from "@/lib/cards";
 import {
   extractPlaceIdFromUrl,
-  shouldAutoResolveReviewLink,
   type ReviewLinkResolution,
 } from "@/lib/review-link";
 import { useToast } from "./ToastProvider";
@@ -30,7 +26,10 @@ interface GoogleReviewLinkFieldProps {
   compact?: boolean;
 }
 
-type ConversionStatus = "idle" | "converting" | "ready" | "error";
+type BadgeState =
+  | { kind: "none" }
+  | { kind: "ready" }
+  | { kind: "warning"; message: string };
 
 export function GoogleReviewLinkField({
   id = "dest-url",
@@ -40,117 +39,73 @@ export function GoogleReviewLinkField({
   compact = false,
 }: GoogleReviewLinkFieldProps) {
   const { showToast } = useToast();
-  const [status, setStatus] = useState<ConversionStatus>(() =>
-    extractPlaceIdFromUrl(value) ? "ready" : "idle"
+  const [converting, setConverting] = useState(false);
+  const [badge, setBadge] = useState<BadgeState>(() =>
+    extractPlaceIdFromUrl(value) ? { kind: "ready" } : { kind: "none" }
   );
-  const [resolvedType, setResolvedType] = useState<
-    ReviewLinkResolution["type"] | null
-  >(null);
   const [copied, setCopied] = useState(false);
 
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
-  const lastResolvedRef = useRef<string>("");
-  const latestOnChangeRef = useRef(onChange);
+  const safeHref = normalizeDestinationUrl(value);
 
-  useEffect(() => {
-    latestOnChangeRef.current = onChange;
-  }, [onChange]);
-
-  useEffect(() => {
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      abortRef.current?.abort();
-    };
-  }, []);
-
-  function scheduleResolve(rawCandidate: string) {
-    const trimmed = rawCandidate.trim();
-
-    if (debounceRef.current) {
-      clearTimeout(debounceRef.current);
-      debounceRef.current = null;
-    }
-    abortRef.current?.abort();
-
-    if (!trimmed) {
-      setStatus("idle");
-      setResolvedType(null);
+  async function handleConvert() {
+    const candidate = value.trim();
+    if (!candidate) {
+      showToast("Paste a Google Maps business URL first.", "error");
       return;
     }
 
-    // Already a normalized writereview URL from our own conversion or user paste
-    if (trimmed === lastResolvedRef.current) {
-      return;
-    }
+    setConverting(true);
+    try {
+      const res = await fetch("/api/resolve-review-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: candidate }),
+      });
 
-    if (!shouldAutoResolveReviewLink(trimmed)) {
-      setStatus("idle");
-      setResolvedType(null);
-      return;
-    }
+      const data = (await res.json().catch(() => null)) as
+        | (ReviewLinkResolution & { error?: string })
+        | null;
 
-    debounceRef.current = setTimeout(async () => {
-      const controller = new AbortController();
-      abortRef.current = controller;
-      setStatus("converting");
-
-      try {
-        const res = await fetch("/api/resolve-review-link", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url: trimmed }),
-          signal: controller.signal,
-        });
-
-        if (!res.ok) {
-          if (!controller.signal.aborted) {
-            setStatus("error");
-          }
-          return;
-        }
-
-        const data = (await res.json()) as ReviewLinkResolution;
-        if (controller.signal.aborted || !data?.reviewUrl) return;
-
-        lastResolvedRef.current = data.reviewUrl;
-        setResolvedType(data.type);
-
-        if (data.type === "writereview" || data.type === "cid") {
-          setStatus("ready");
-          if (data.reviewUrl !== trimmed) {
-            latestOnChangeRef.current(data.reviewUrl);
-          }
-        } else {
-          setStatus("idle");
-          if (data.reviewUrl !== trimmed) {
-            latestOnChangeRef.current(data.reviewUrl);
-          }
-        }
-      } catch {
-        if (!controller.signal.aborted) {
-          setStatus("error");
-        }
+      if (!res.ok || !data) {
+        const msg =
+          data?.error || "Could not resolve link. Check the URL and try again.";
+        setBadge({ kind: "warning", message: msg });
+        showToast(msg, "error");
+        return;
       }
-    }, 250);
-  }
 
-  function handleInputChange(nextVal: string) {
-    onChange(nextVal);
-    scheduleResolve(nextVal);
-  }
+      if (data.reviewUrl) {
+        onChange(data.reviewUrl);
+      }
 
-  function handleInputPaste(e: ClipboardEvent<HTMLInputElement>) {
-    const pasted = e.clipboardData?.getData("text");
-    if (!pasted) return;
-    e.preventDefault();
-    const cleanPasted = pasted.trim();
-    onChange(cleanPasted);
-    scheduleResolve(cleanPasted);
+      if (data.type === "writereview") {
+        setBadge({ kind: "ready" });
+        showToast("Converted to direct Google Review link.");
+      } else if (data.type === "cid") {
+        setBadge({
+          kind: "warning",
+          message: "CID fallback used (direct ChIJ Place ID not found).",
+        });
+        showToast("Converted to Maps CID link.");
+      } else {
+        setBadge({
+          kind: "warning",
+          message:
+            data.message ||
+            "Could not extract Place ID automatically; kept original Maps link.",
+        });
+      }
+    } catch {
+      const msg = "Network error while converting link.";
+      setBadge({ kind: "warning", message: msg });
+      showToast(msg, "error");
+    } finally {
+      setConverting(false);
+    }
   }
 
   async function handleCopy() {
-    const clean = normalizeDestinationUrl(value) ?? value.trim();
+    const clean = safeHref ?? value.trim();
     if (!clean) {
       showToast("Enter a Google Maps or Review link first.", "error");
       return;
@@ -165,18 +120,9 @@ export function GoogleReviewLinkField({
     }
   }
 
-  function handleTestReviewLink() {
-    const safeUrl = normalizeDestinationUrl(value);
-    if (!safeUrl) {
-      showToast("Enter a valid destination URL to test.", "error");
-      return;
-    }
-    window.open(safeUrl, "_blank", "noopener,noreferrer");
-  }
-
   return (
     <div className="space-y-2">
-      {/* Input + Quick Copy & Test Actions */}
+      {/* URL Input + Explicit Convert Button */}
       <div className="flex flex-col sm:flex-row gap-2">
         <div className="relative flex-1 min-w-0">
           {!compact && (
@@ -190,89 +136,98 @@ export function GoogleReviewLinkField({
             type="url"
             required={required}
             value={value}
-            onChange={(e) => handleInputChange(e.target.value)}
-            onPaste={handleInputPaste}
-            placeholder="Paste Google Maps link (maps.app.goo.gl/...) or Review URL"
+            onChange={(e) => {
+              const next = e.target.value;
+              onChange(next);
+              if (!next.trim()) {
+                setBadge({ kind: "none" });
+              } else if (extractPlaceIdFromUrl(next)) {
+                setBadge({ kind: "ready" });
+              } else if (badge.kind !== "none") {
+                setBadge({ kind: "none" });
+              }
+            }}
+            placeholder="https://maps.app.goo.gl/... or Google Maps URL"
             className={`w-full ${
               compact ? "px-3.5 py-2 rounded-xl" : "pl-9 pr-3 py-2.5 rounded-2xl"
             } font-mono text-xs text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none transition-colors`}
           />
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => void handleCopy()}
-            aria-label="Copy generated review link"
-            title="Copy Review Link"
-            className={`tr-btn-press inline-flex items-center justify-center gap-1.5 ${
-              compact ? "px-3 py-2" : "px-3.5 py-2.5 sm:py-2"
-            } rounded-full bg-[#F4F5F4] border border-[#E6E8E7] hover:bg-[#EAECEB] text-[#151617] text-xs font-semibold cursor-pointer`}
-          >
-            {copied ? (
-              <>
-                <Check className="w-3.5 h-3.5 text-[#0F766E]" aria-hidden="true" />
-                <span>Copied</span>
-              </>
-            ) : (
-              <>
-                <Copy className="w-3.5 h-3.5 text-[#6A6D6B]" aria-hidden="true" />
-                <span>Copy</span>
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleTestReviewLink}
-            className={`tr-btn-press flex-1 sm:flex-initial justify-center ${
-              compact ? "px-3 py-2" : "px-4 py-2.5 sm:py-2"
-            } rounded-full bg-[#212224] hover:bg-[#151617] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer`}
-          >
-            <span>Test Review Link</span>
-            <ExternalLink className="w-3.5 h-3.5 text-[#F5E0C0]" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-
-      {/* Auto-Conversion Status Indicator (Dark Obsidian Theme) */}
-      {(status === "converting" || status === "ready" || status === "error") && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#212224] text-white text-xs"
+        <button
+          type="button"
+          disabled={converting || !value.trim()}
+          onClick={() => void handleConvert()}
+          className={`tr-btn-press inline-flex items-center justify-center gap-1.5 ${
+            compact ? "px-3.5 py-2" : "px-4 py-2.5 sm:py-2"
+          } rounded-full bg-[#212224] hover:bg-[#151617] disabled:opacity-55 text-white text-xs font-semibold whitespace-nowrap cursor-pointer shrink-0`}
         >
-          {status === "converting" && (
-            <div className="flex items-center gap-2">
+          {converting ? (
+            <>
               <Loader2
-                className="w-3.5 h-3.5 text-[#F5E0C0] animate-spin shrink-0"
+                className="w-3.5 h-3.5 text-[#F5E0C0] animate-spin"
                 aria-hidden="true"
               />
-              <span className="font-semibold text-[#F5E0C0]">
-                Converting link...
-              </span>
-              <span className="text-white/65 text-[11px]">
-                Extracting Google Place ID
-              </span>
-            </div>
+              <span>Converting...</span>
+            </>
+          ) : (
+            <>
+              <Sparkles className="w-3.5 h-3.5 text-[#F5E0C0]" aria-hidden="true" />
+              <span>Convert</span>
+            </>
           )}
+        </button>
+      </div>
 
-          {status === "ready" && (
-            <div className="flex flex-wrap items-center justify-between gap-2 w-full">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[#F5E0C0]">
+      {/* Status Badge + Test Link Anchor + Subtle Copy Action */}
+      {(badge.kind !== "none" || safeHref) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+          <div className="min-w-0">
+            {badge.kind === "ready" && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#212224] text-[#F5E0C0] text-[11px] font-bold">
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>Direct Review Link Ready</span>
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-white/10 text-white/80 font-mono text-[10px]">
-                {resolvedType === "cid" ? "Maps CID" : "Write-a-Review"}
+            )}
+            {badge.kind === "warning" && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F5E0C0]/80 border border-[#ECD0A6] text-[#151617] text-[11px] font-semibold">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-[#B45309]" aria-hidden="true" />
+                <span>{badge.message}</span>
               </span>
-            </div>
-          )}
+            )}
+          </div>
 
-          {status === "error" && (
-            <span className="text-white/80 text-[11px]">
-              Could not auto-expand short link — you can still use or edit the pasted URL.
-            </span>
+          {safeHref && (
+            <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+              <button
+                type="button"
+                onClick={() => void handleCopy()}
+                aria-label="Copy review link"
+                className="tr-btn-press inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F4F5F4] hover:bg-[#EAECEB] border border-[#E6E8E7] text-[#151617] text-[11px] font-semibold cursor-pointer"
+              >
+                {copied ? (
+                  <>
+                    <Check className="w-3 h-3 text-[#0F766E]" aria-hidden="true" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3 h-3 text-[#6A6D6B]" aria-hidden="true" />
+                    <span>Copy</span>
+                  </>
+                )}
+              </button>
+
+              <a
+                href={safeHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="tr-btn-press inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white hover:bg-[#F4F5F4] border border-[#E6E8E7] text-[#151617] text-[11px] font-semibold whitespace-nowrap"
+              >
+                <span>Test Link</span>
+                <ExternalLink className="w-3 h-3 text-[#6A6D6B]" aria-hidden="true" />
+              </a>
+            </div>
           )}
         </div>
       )}

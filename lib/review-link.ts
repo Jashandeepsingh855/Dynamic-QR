@@ -1,7 +1,15 @@
 export type ReviewLinkResolution =
-  | { type: "writereview"; placeId: string; reviewUrl: string }
-  | { type: "cid"; cid: string; reviewUrl: string }
-  | { type: "passthrough"; reviewUrl: string };
+  | { ok: true; type: "writereview"; placeId: string; reviewUrl: string }
+  | { ok: true; type: "cid"; cid: string; reviewUrl: string }
+  | {
+      ok: false;
+      type: "passthrough";
+      reviewUrl: string;
+      message: string;
+    };
+
+export const PASSTHROUGH_FALLBACK_MESSAGE =
+  "Could not extract Place ID automatically; kept original Maps link.";
 
 const SHORT_GOOGLE_HOSTS = new Set(["maps.app.goo.gl", "goo.gl"]);
 
@@ -104,6 +112,29 @@ export function extractPlaceIdFromHtml(html: string): string | null {
   return match?.[0] ?? null;
 }
 
+/** Extract the internal Google Maps `/maps/preview/place?...` JSON endpoint embedded in SSR HTML. */
+export function extractMapsPreviewPlaceUrl(html: string): string | null {
+  if (!html) return null;
+  const match = html.match(/\/maps\/preview\/place\?[^"\\<\s]+/);
+  if (!match?.[0]) return null;
+  const decoded = match[0]
+    .replace(/&amp;/g, "&")
+    .replace(/\\u0026/gi, "&")
+    .replace(/\\u003d/gi, "=");
+  try {
+    const parsed = new URL(decoded, "https://www.google.com");
+    if (
+      parsed.hostname !== "www.google.com" ||
+      parsed.pathname !== "/maps/preview/place"
+    ) {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 /** Extract `!1s0x...:0x...` hex pair and convert the second hex value to decimal CID using BigInt. */
 export function extractCidFromUrl(urlStr: string): string | null {
   const candidates = [urlStr, safeDecode(urlStr)];
@@ -128,6 +159,7 @@ export function resolveReviewLinkFromData(
   const placeIdFromUrl = extractPlaceIdFromUrl(fullUrl);
   if (placeIdFromUrl) {
     return {
+      ok: true,
       type: "writereview",
       placeId: placeIdFromUrl,
       reviewUrl: `https://search.google.com/local/writereview?placeid=${encodeURIComponent(
@@ -140,6 +172,7 @@ export function resolveReviewLinkFromData(
     const placeIdFromHtml = extractPlaceIdFromHtml(html);
     if (placeIdFromHtml) {
       return {
+        ok: true,
         type: "writereview",
         placeId: placeIdFromHtml,
         reviewUrl: `https://search.google.com/local/writereview?placeid=${encodeURIComponent(
@@ -152,6 +185,7 @@ export function resolveReviewLinkFromData(
   const cid = extractCidFromUrl(fullUrl);
   if (cid) {
     return {
+      ok: true,
       type: "cid",
       cid,
       reviewUrl: `https://maps.google.com/?cid=${cid}`,
@@ -159,7 +193,9 @@ export function resolveReviewLinkFromData(
   }
 
   return {
+    ok: false,
     type: "passthrough",
     reviewUrl: fullUrl,
+    message: PASSTHROUGH_FALLBACK_MESSAGE,
   };
 }
