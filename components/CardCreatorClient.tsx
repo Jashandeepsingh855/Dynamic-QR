@@ -69,6 +69,7 @@ import {
 } from "./AllInOneHubBuilder";
 import { AppShell } from "./AppShell";
 import { LogoUploader } from "./LogoUploader";
+import { PublicAllInOneHub } from "./PublicAllInOneHub";
 import { QrCodePreview } from "./QrCodePreview";
 import { useToast } from "./ToastProvider";
 
@@ -158,6 +159,9 @@ export function CardCreatorClient({
   const [hubForm, setHubForm] = useState<AllInOneHubFormState>(
     INITIAL_ALL_IN_ONE_STATE
   );
+  const [hubPreviewTab, setHubPreviewTab] = useState<"qr" | "dashboard">("qr");
+  const [customOriginInput, setCustomOriginInput] = useState("");
+  const [editingOrigin, setEditingOrigin] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -167,7 +171,11 @@ export function CardCreatorClient({
     `${activeMode}-${qrMode}-${vcardDelivery}-${instagramDelivery}-${waDelivery}-${colorMode}`
   );
 
-  const origin = useOrigin();
+  const detectedOrigin = useOrigin();
+  const normalizedCustomOrigin = customOriginInput.trim()
+    ? normalizeDestinationUrl(customOriginInput)
+    : null;
+  const origin = (normalizedCustomOrigin || detectedOrigin).replace(/\/+$/, "");
   const isPreviewHost = isPreviewDeploymentHost(origin);
   const displayHost = origin.replace(/^https?:\/\//, "");
   const cleanSlug = sanitizeSlug(slug) || "your-slug";
@@ -398,6 +406,84 @@ export function CardCreatorClient({
         };
         const validation = validateAllInOneHub(hubInput);
         const serializedHub = serializeAllInOneHubPayload(hubInput);
+        const previewHub = validation.sanitized ?? {
+          businessName: hubForm.businessName.trim() || "Client Smart Hub",
+          tagline: hubForm.tagline.trim() || "Interactive All-in-One Dashboard",
+          logoUrl,
+          enabledServices: hubForm.enabledServices,
+          ...(hubForm.enabledServices.includes("google_review")
+            ? {
+                googleReviewUrl:
+                  normalizeDestinationUrl(hubForm.googleReviewUrl) ||
+                  "https://g.page/r/example/review",
+              }
+            : {}),
+          ...(hubForm.enabledServices.includes("contact")
+            ? {
+                contact: {
+                  fullName: hubForm.businessName.trim() || "Client Smart Hub",
+                  phone: normalizePhoneNumber(hubForm.contactPhone) || "+919876543210",
+                  role: hubForm.contactRole.trim() || undefined,
+                  email: hubForm.contactEmail.trim() || undefined,
+                  cityAddress: hubForm.contactCity.trim() || undefined,
+                },
+              }
+            : {}),
+          ...(hubForm.enabledServices.includes("whatsapp")
+            ? {
+                whatsapp: {
+                  phone: normalizePhoneNumber(effectiveWhatsappPhone) || "+919876543210",
+                  message: hubForm.whatsappMessage.trim() || undefined,
+                  url:
+                    buildWhatsAppChatUrl(
+                      effectiveWhatsappPhone || "+919876543210",
+                      hubForm.whatsappMessage
+                    ) || "https://wa.me/919876543210",
+                },
+              }
+            : {}),
+          ...(hubForm.enabledServices.includes("instagram")
+            ? {
+                instagram: normalizeInstagramProfile(hubForm.instagramHandleOrUrl) || {
+                  username: "yourbrand",
+                  url: "https://instagram.com/yourbrand",
+                },
+              }
+            : {}),
+          ...(hubForm.enabledServices.includes("upi")
+            ? {
+                upi: {
+                  upiId: hubForm.upiId.trim() || "business@okaxis",
+                  payeeName:
+                    hubForm.upiPayeeName.trim() ||
+                    hubForm.businessName.trim() ||
+                    "Client Smart Hub",
+                  fixedAmount: hubForm.upiAmount.trim() || undefined,
+                  note: hubForm.upiNote.trim() || undefined,
+                  uri:
+                    buildStandeeUpiUri({
+                      upiId: hubForm.upiId.trim() || "business@okaxis",
+                      payeeName:
+                        hubForm.upiPayeeName.trim() ||
+                        hubForm.businessName.trim() ||
+                        "Client Smart Hub",
+                      fixedAmount: hubForm.upiAmount,
+                      note: hubForm.upiNote,
+                    }) || "upi://pay?pa=business%40okaxis&pn=Client%20Smart%20Hub&cu=INR",
+                },
+              }
+            : {}),
+          ...(hubForm.enabledServices.includes("website")
+            ? {
+                website: {
+                  label: hubForm.websiteLabel.trim() || "Visit Website / Menu",
+                  url:
+                    normalizeDestinationUrl(hubForm.websiteUrl) ||
+                    "https://tapreview.app",
+                },
+              }
+            : {}),
+        };
         const serviceSummary = hubForm.enabledServices
           .map(
             (id) => ALL_IN_ONE_SERVICES.find((s) => s.id === id)?.shortLabel ?? id
@@ -406,6 +492,7 @@ export function CardCreatorClient({
         return {
           isReady: validation.isValid && Boolean(serializedHub),
           isDynamic: true,
+          previewHub,
           validationMessage: validation.validationMessage,
           encodedPayload: liveCardUrl,
           storageDestination: serializedHub ?? "",
@@ -1002,29 +1089,61 @@ export function CardCreatorClient({
                       className="flex-1 min-w-0 px-3 py-2.5 font-mono text-sm text-[#151617] bg-transparent focus:outline-none font-semibold"
                     />
                   </div>
-                  <p className="text-xs text-[#6A6D6B] flex items-start sm:items-center gap-1.5">
-                    <CheckCircle2
-                      className="w-3.5 h-3.5 text-[#0F766E] shrink-0 mt-0.5 sm:mt-0"
-                      aria-hidden="true"
-                    />
-                    <span className="break-all">
-                      Live NFC / QR URL:{" "}
-                      <code className="font-mono text-[#151617] font-semibold">
-                        {liveCardUrl}
-                      </code>
-                    </span>
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-[#6A6D6B] flex items-start sm:items-center gap-1.5 min-w-0">
+                      <CheckCircle2
+                        className="w-3.5 h-3.5 text-[#0F766E] shrink-0 mt-0.5 sm:mt-0"
+                        aria-hidden="true"
+                      />
+                      <span className="break-all">
+                        Live NFC / QR URL:{" "}
+                        <code className="font-mono text-[#151617] font-semibold">
+                          {liveCardUrl}
+                        </code>
+                      </span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setEditingOrigin((p) => !p)}
+                      className="text-[11px] font-semibold text-[#151617] underline decoration-[#B9BCBA] hover:decoration-[#151617] cursor-pointer shrink-0"
+                    >
+                      {editingOrigin ? "Hide Domain" : "Change Domain"}
+                    </button>
+                  </div>
+                  {editingOrigin && (
+                    <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                      <input
+                        type="url"
+                        value={customOriginInput}
+                        onChange={(e) => setCustomOriginInput(e.target.value)}
+                        placeholder={`Custom domain override (current: ${detectedOrigin})`}
+                        aria-label="Custom public QR domain"
+                        className="flex-1 min-w-0 px-3 py-2 rounded-xl font-mono text-xs text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none"
+                      />
+                      {customOriginInput && (
+                        <button
+                          type="button"
+                          onClick={() => setCustomOriginInput("")}
+                          className="px-3 py-2 rounded-full bg-[#EAECEB] text-[#151617] text-xs font-semibold cursor-pointer"
+                        >
+                          Use Auto
+                        </button>
+                      )}
+                    </div>
+                  )}
                   {displayHost.startsWith("localhost") && (
                     <p className="text-[11px] text-[#6A6D6B] bg-[#F5E0C0]/55 px-3 py-1.5 rounded-xl">
-                      Note: localhost URLs only open on this computer. Deploy to
-                      production for live phone scans.
+                      Note: localhost URLs only open on this computer. Use your
+                      deployed production URL (or click &ldquo;Change Domain&rdquo;) for
+                      live phone scans.
                     </p>
                   )}
                   {isPreviewHost && (
                     <p className="text-[11px] text-[#6A6D6B] bg-[#F5E0C0]/55 px-3 py-1.5 rounded-xl">
                       Preview deployment detected. Set{" "}
-                      <code className="font-mono">NEXT_PUBLIC_SITE_URL</code> so
-                      QR codes point to your canonical domain.
+                      <code className="font-mono">NEXT_PUBLIC_SITE_URL</code> (or
+                      click &ldquo;Change Domain&rdquo;) so QR codes point to your live
+                      production site.
                     </p>
                   )}
                 </div>
@@ -1967,6 +2086,34 @@ export function CardCreatorClient({
                 </div>
               )}
 
+              {/* All-in-One Preview Switcher: Print QR Card vs Interactive Bento Dashboard */}
+              {activeMode === "all_in_one" && (
+                <div className="grid grid-cols-2 p-1 rounded-full bg-white border border-[#E6E8E7]">
+                  <button
+                    type="button"
+                    onClick={() => setHubPreviewTab("qr")}
+                    className={`py-1.5 px-2 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                      hubPreviewTab === "qr"
+                        ? "bg-[#212224] text-white shadow-xs"
+                        : "text-[#6A6D6B] hover:text-[#151617]"
+                    }`}
+                  >
+                    QR Standee
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHubPreviewTab("dashboard")}
+                    className={`py-1.5 px-2 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                      hubPreviewTab === "dashboard"
+                        ? "bg-[#212224] text-white shadow-xs"
+                        : "text-[#6A6D6B] hover:text-[#151617]"
+                    }`}
+                  >
+                    Hub Dashboard
+                  </button>
+                </div>
+              )}
+
               {/* Clear Validation State Banner when required mode fields are missing */}
               {!resolvedModeState.isReady && resolvedModeState.validationMessage && (
                 <div
@@ -1980,80 +2127,93 @@ export function CardCreatorClient({
                 </div>
               )}
 
-              {/* Physical Standee Mockup Frame */}
-              <div className="relative w-full max-w-[350px] mx-auto rounded-[26px] bg-white border border-white p-6 flex flex-col items-center text-center gap-4 shadow-sm">
-                <div className="w-full flex items-center justify-between">
-                  <span className="font-heading text-xs font-extrabold text-[#151617]">
-                    TR<span className="text-[#C79C5B]">+</span> TapReview Suite
-                  </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#D6E2FA] text-[#151617] text-[10px] font-bold">
-                    {modeMeta.defaultBadge}
-                  </span>
-                </div>
-
-                <p className="text-[11px] font-medium text-[#6A6D6B]">
-                  {modeMeta.printFooter}
-                </p>
-
-                <div
-                  className={`p-3 bg-[#F4F5F4] rounded-2xl border border-[#E6E8E7] transition-opacity ${
-                    resolvedModeState.isReady ? "opacity-100" : "opacity-55"
-                  }`}
-                >
-                  <QrCodePreview
-                    url={resolvedModeState.encodedPayload}
-                    color={qrColor}
-                    colorMode={colorMode}
-                    gradientColor={gradientColor}
-                    dotStyle={dotStyle}
-                    cornerStyle={cornerStyle}
-                    logoUrl={logoUrl}
-                    logoBadgeShape={logoBadgeShape}
-                    size={196}
+              {/* Live Bento Hub Dashboard Preview OR Physical Standee Mockup Frame */}
+              {activeMode === "all_in_one" &&
+              hubPreviewTab === "dashboard" &&
+              "previewHub" in resolvedModeState &&
+              resolvedModeState.previewHub ? (
+                <div className="w-full max-w-[390px] mx-auto">
+                  <PublicAllInOneHub
+                    hub={resolvedModeState.previewHub}
+                    slug={cleanSlug}
+                    embedded
                   />
                 </div>
+              ) : (
+                <div className="relative w-full max-w-[350px] mx-auto rounded-[26px] bg-white border border-white p-6 flex flex-col items-center text-center gap-4 shadow-sm">
+                  <div className="w-full flex items-center justify-between">
+                    <span className="font-heading text-xs font-extrabold text-[#151617]">
+                      TR<span className="text-[#C79C5B]">+</span> TapReview Suite
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#D6E2FA] text-[#151617] text-[10px] font-bold">
+                      {modeMeta.defaultBadge}
+                    </span>
+                  </div>
 
-                <div className="space-y-1 w-full">
-                  <h4 className="font-heading text-sm font-bold text-[#151617] truncate">
-                    {effectiveLabel}
-                  </h4>
-
-                  {activeMode === "google_review" && (
-                    <div className="flex items-center justify-center gap-1 text-amber-500">
-                      {Array.from({ length: 5 }).map((_, idx) => (
-                        <Star
-                          key={idx}
-                          className="w-3.5 h-3.5 fill-amber-400 text-amber-500"
-                          aria-hidden="true"
-                        />
-                      ))}
-                      <span className="text-[11px] font-medium text-[#6A6D6B] ml-1">
-                        Google Reviews
-                      </span>
-                    </div>
-                  )}
-
-                  {activeMode === "all_in_one" && hubForm.enabledServices.length > 0 && (
-                    <div className="flex flex-wrap items-center justify-center gap-1 pt-0.5">
-                      {hubForm.enabledServices.map((serviceId) => {
-                        const svc = ALL_IN_ONE_SERVICES.find((s) => s.id === serviceId);
-                        return (
-                          <span
-                            key={serviceId}
-                            className="px-2 py-0.5 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] text-[10px] font-semibold text-[#151617]"
-                          >
-                            {svc?.shortLabel ?? serviceId}
-                          </span>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  <p className="font-mono text-[10px] text-[#6A6D6B] truncate pt-0.5">
-                    {resolvedModeState.previewFooterText}
+                  <p className="text-[11px] font-medium text-[#6A6D6B]">
+                    {modeMeta.printFooter}
                   </p>
+
+                  <div
+                    className={`p-3 bg-[#F4F5F4] rounded-2xl border border-[#E6E8E7] transition-opacity ${
+                      resolvedModeState.isReady ? "opacity-100" : "opacity-55"
+                    }`}
+                  >
+                    <QrCodePreview
+                      url={resolvedModeState.encodedPayload}
+                      color={qrColor}
+                      colorMode={colorMode}
+                      gradientColor={gradientColor}
+                      dotStyle={dotStyle}
+                      cornerStyle={cornerStyle}
+                      logoUrl={logoUrl}
+                      logoBadgeShape={logoBadgeShape}
+                      size={196}
+                    />
+                  </div>
+
+                  <div className="space-y-1 w-full">
+                    <h4 className="font-heading text-sm font-bold text-[#151617] truncate">
+                      {effectiveLabel}
+                    </h4>
+
+                    {activeMode === "google_review" && (
+                      <div className="flex items-center justify-center gap-1 text-amber-500">
+                        {Array.from({ length: 5 }).map((_, idx) => (
+                          <Star
+                            key={idx}
+                            className="w-3.5 h-3.5 fill-amber-400 text-amber-500"
+                            aria-hidden="true"
+                          />
+                        ))}
+                        <span className="text-[11px] font-medium text-[#6A6D6B] ml-1">
+                          Google Reviews
+                        </span>
+                      </div>
+                    )}
+
+                    {activeMode === "all_in_one" && hubForm.enabledServices.length > 0 && (
+                      <div className="flex flex-wrap items-center justify-center gap-1 pt-0.5">
+                        {hubForm.enabledServices.map((serviceId) => {
+                          const svc = ALL_IN_ONE_SERVICES.find((s) => s.id === serviceId);
+                          return (
+                            <span
+                              key={serviceId}
+                              className="px-2 py-0.5 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] text-[10px] font-semibold text-[#151617]"
+                            >
+                              {svc?.shortLabel ?? serviceId}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <p className="font-mono text-[10px] text-[#6A6D6B] truncate pt-0.5">
+                      {resolvedModeState.previewFooterText}
+                    </p>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Helper Caption Explaining iPhone & Android Scan Behavior */}
               <p className="text-center text-xs font-medium text-[#151617] bg-white/75 px-3.5 py-2 rounded-2xl border border-white">
