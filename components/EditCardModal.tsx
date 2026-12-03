@@ -11,6 +11,8 @@ import {
   Store,
   Phone,
   Globe,
+  ChevronDown,
+  Code2,
 } from "lucide-react";
 import { Card, QR_COLOR_SWATCHES } from "@/lib/types";
 import { isValidHexColor, normalizeDestinationUrl } from "@/lib/cards";
@@ -18,9 +20,20 @@ import {
   QR_MODES,
   describeCardDestination,
   isStructuredQrPayload,
+  parseAllInOneHubPayload,
+  serializeAllInOneHubPayload,
+  validateAllInOneHub,
+  type AllInOneServiceId,
 } from "@/lib/qr-modes";
 import { createClient } from "@/lib/supabase/client";
 import { downloadPrintReadyQrPng } from "@/lib/qr";
+import {
+  AllInOneHubBuilder,
+  hubFormToInput,
+  hubPayloadToFormState,
+  type AllInOneHubFormState,
+} from "./AllInOneHubBuilder";
+import { GoogleReviewLinkField } from "./GoogleReviewLinkField";
 import { LogoUploader } from "./LogoUploader";
 import { QrCodePreview } from "./QrCodePreview";
 import { useToast } from "./ToastProvider";
@@ -41,9 +54,15 @@ export function EditCardModal({
   onSaved,
 }: EditCardModalProps) {
   const { showToast } = useToast();
+  const parsedInitialHub = parseAllInOneHubPayload(card.destination_url);
+  const isAllInOneHub = Boolean(parsedInitialHub);
+
   const [businessName, setBusinessName] = useState(card.business_name);
   const [clientPhone, setClientPhone] = useState(card.client_phone ?? "");
   const [destinationUrl, setDestinationUrl] = useState(card.destination_url);
+  const [hubForm, setHubForm] = useState<AllInOneHubFormState>(() =>
+    hubPayloadToFormState(parsedInitialHub, card.business_name)
+  );
   const [qrColor, setQrColor] = useState(card.qr_color || "#151617");
   const [hexInput, setHexInput] = useState(
     (card.qr_color || "#151617").toUpperCase()
@@ -53,6 +72,7 @@ export function EditCardModal({
   );
   const [logoUrl, setLogoUrl] = useState<string | null>(card.logo_url);
   const [isActive, setIsActive] = useState(card.is_active);
+  const [showRawPayload, setShowRawPayload] = useState(false);
   const [saving, setSaving] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
@@ -69,9 +89,31 @@ export function EditCardModal({
   const destSummary = describeCardDestination(destinationUrl);
   const qrPayload = destSummary.isOfflinePayload ? card.destination_url : cardUrl;
 
+  const liveHubInput = isAllInOneHub
+    ? hubFormToInput(hubForm, logoUrl, businessName.trim() || card.business_name)
+    : null;
+  const liveHubValidation = liveHubInput ? validateAllInOneHub(liveHubInput) : null;
+  const liveSerializedHub = liveHubInput
+    ? serializeAllInOneHubPayload(liveHubInput)
+    : null;
+
   function handleColorSelect(hex: string) {
     setQrColor(hex);
     setHexInput(hex.toUpperCase());
+  }
+
+  function handleHubPatch(patch: Partial<AllInOneHubFormState>) {
+    setHubForm((prev) => ({ ...prev, ...patch }));
+  }
+
+  function handleToggleHubService(serviceId: AllInOneServiceId) {
+    setHubForm((prev) => {
+      const exists = prev.enabledServices.includes(serviceId);
+      const next = exists
+        ? prev.enabledServices.filter((s) => s !== serviceId)
+        : [...prev.enabledServices, serviceId];
+      return { ...prev, enabledServices: next };
+    });
   }
 
   async function handleSave(e: FormEvent) {
@@ -82,12 +124,28 @@ export function EditCardModal({
       return;
     }
 
-    const safeUrl = isStructuredQrPayload(destinationUrl)
-      ? destinationUrl
-      : normalizeDestinationUrl(destinationUrl);
-    if (!safeUrl) {
-      showToast("Enter a valid http:// or https:// destination URL.", "error");
-      return;
+    let safeUrl: string | null = null;
+    if (isAllInOneHub) {
+      const hubInput = hubFormToInput(hubForm, logoUrl, cleanName);
+      const validation = validateAllInOneHub(hubInput);
+      const serialized = serializeAllInOneHubPayload(hubInput);
+      if (!validation.isValid || !serialized) {
+        showToast(
+          validation.validationMessage ||
+            "Complete required fields for selected All-in-One services.",
+          "error"
+        );
+        return;
+      }
+      safeUrl = serialized;
+    } else {
+      safeUrl = isStructuredQrPayload(destinationUrl)
+        ? destinationUrl
+        : normalizeDestinationUrl(destinationUrl);
+      if (!safeUrl) {
+        showToast("Enter a valid http:// or https:// destination URL.", "error");
+        return;
+      }
     }
 
     const finalColor = isValidHexColor(qrColor) ? qrColor : "#151617";
@@ -204,49 +262,123 @@ export function EditCardModal({
           onSubmit={handleSave}
           className="px-6 py-4 overflow-y-auto space-y-4 flex-1"
         >
-          {/* Destination URL / Mode Payload */}
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor="edit-dest-url"
-                className="block text-xs font-semibold text-[#151617]"
-              >
-                {destSummary.isHttpLink
-                  ? "Destination URL *"
-                  : `${destSummary.modeLabel} Payload *`}
-              </label>
-              <span className="px-2.5 py-0.5 rounded-full bg-[#D6E2FA]/75 text-[#151617] text-[10px] font-bold">
-                {destSummary.modeLabel}
-              </span>
-            </div>
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Globe
-                  className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6A6D6B]"
-                  aria-hidden="true"
-                />
-                <input
-                  id="edit-dest-url"
-                  type={destSummary.isHttpLink ? "url" : "text"}
-                  required
-                  value={destinationUrl}
-                  onChange={(e) => setDestinationUrl(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] font-mono text-xs text-[#151617] focus:bg-white focus:border-[#151617] focus:outline-none"
-                />
+          {/* Destination URL / All-in-One Hub Services / Mode Payload */}
+          {isAllInOneHub ? (
+            <div className="space-y-3 rounded-2xl bg-[#F4F5F4] border border-[#E6E8E7] p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold text-[#151617]">
+                    Edit All-in-One Services &amp; Links
+                  </p>
+                  <p className="text-[11px] text-[#6A6D6B]">
+                    Turn platforms ON/OFF or update any client link without reprinting.
+                  </p>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#D6E2FA]/75 text-[#151617] text-[10px] font-bold shrink-0">
+                  All-in-One Hub
+                </span>
               </div>
-              {destSummary.isHttpLink && (
-                <a
-                  href={normalizeDestinationUrl(destinationUrl) || "#"}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="tr-btn-press px-3.5 py-2 rounded-full bg-[#F4F5F4] hover:bg-[#EAECEB] border border-[#E6E8E7] text-[#151617] text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+
+              <AllInOneHubBuilder
+                value={hubForm}
+                onChange={handleHubPatch}
+                onToggleService={handleToggleHubService}
+                hideBusinessName
+                variant="rows"
+              />
+
+              {/* Optional Collapsible Read-Only Raw Payload Preview */}
+              <div className="pt-1 border-t border-[#E6E8E7]">
+                <button
+                  type="button"
+                  aria-expanded={showRawPayload}
+                  onClick={() => setShowRawPayload((p) => !p)}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#6A6D6B] hover:text-[#151617] cursor-pointer py-1"
                 >
-                  <span>Test</span>
-                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                </a>
+                  <Code2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Advanced: Raw Payload</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform ${
+                      showRawPayload ? "rotate-180" : ""
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+                {showRawPayload && (
+                  <div className="mt-1.5 space-y-1">
+                    {liveHubValidation && !liveHubValidation.isValid && (
+                      <p className="text-[11px] font-medium text-[#B45309]">
+                        {liveHubValidation.validationMessage}
+                      </p>
+                    )}
+                    <input
+                      type="text"
+                      readOnly
+                      aria-label="Read-only serialized Hub payload"
+                      value={
+                        liveSerializedHub ||
+                        "Complete enabled service fields above to preview payload"
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#E6E8E7] font-mono text-[11px] text-[#6A6D6B] select-all focus:outline-none"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="edit-dest-url"
+                  className="block text-xs font-semibold text-[#151617]"
+                >
+                  {destSummary.isHttpLink
+                    ? "Destination URL *"
+                    : `${destSummary.modeLabel} Payload *`}
+                </label>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#D6E2FA]/75 text-[#151617] text-[10px] font-bold">
+                  {destSummary.modeLabel}
+                </span>
+              </div>
+
+              {destSummary.mode === "google_review" ? (
+                <GoogleReviewLinkField
+                  id="edit-dest-url"
+                  value={destinationUrl}
+                  onChange={setDestinationUrl}
+                  required
+                />
+              ) : (
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Globe
+                      className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6A6D6B]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="edit-dest-url"
+                      type={destSummary.isHttpLink ? "url" : "text"}
+                      required
+                      value={destinationUrl}
+                      onChange={(e) => setDestinationUrl(e.target.value)}
+                      className="w-full pl-9 pr-3 py-2 rounded-2xl border border-[#E6E8E7] bg-[#F4F5F4] font-mono text-xs text-[#151617] focus:bg-white focus:border-[#151617] focus:outline-none"
+                    />
+                  </div>
+                  {destSummary.isHttpLink && (
+                    <a
+                      href={normalizeDestinationUrl(destinationUrl) || "#"}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="tr-btn-press px-3.5 py-2 rounded-full bg-[#F4F5F4] hover:bg-[#EAECEB] border border-[#E6E8E7] text-[#151617] text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                    >
+                      <span>Test</span>
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
               )}
             </div>
-          </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
@@ -406,7 +538,7 @@ export function EditCardModal({
                 <div>
                   <p className="text-xs font-bold text-[#151617]">Active</p>
                   <p className="text-[11px] text-[#6A6D6B]">
-                    Redirects to Google Review
+                    Standee link &amp; actions live
                   </p>
                 </div>
               </button>

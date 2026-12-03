@@ -1,0 +1,102 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  extractCidFromUrl,
+  extractPlaceIdFromHtml,
+  extractPlaceIdFromUrl,
+  isAllowedGoogleFetchHost,
+  isShortGoogleMapsUrl,
+  resolveReviewLinkFromData,
+  shouldAutoResolveReviewLink,
+} from "./review-link.ts";
+
+test("extractPlaceIdFromUrl extracts ChIJ from query params and !1s segments", () => {
+  assert.equal(
+    extractPlaceIdFromUrl(
+      "https://search.google.com/local/writereview?placeid=ChIJN1t_tDeuEmsRUsoyG83frY4"
+    ),
+    "ChIJN1t_tDeuEmsRUsoyG83frY4"
+  );
+  assert.equal(
+    extractPlaceIdFromUrl(
+      "https://www.google.com/maps/search/?api=1&query=Cafe&query_place_id=ChIJrTLr-GyuEmsRBfy61i59si0"
+    ),
+    "ChIJrTLr-GyuEmsRBfy61i59si0"
+  );
+  assert.equal(
+    extractPlaceIdFromUrl(
+      "https://www.google.com/maps/place/Studio/@30.73,76.77,17z/data=!3m1!4b1!4m6!3m5!1sChIJAQAAQAAaEDkR1234567890A!8m2!3d30.73!4d76.77"
+    ),
+    "ChIJAQAAQAAaEDkR1234567890A"
+  );
+});
+
+test("extractCidFromUrl converts hex pair second token using BigInt", () => {
+  const cid = extractCidFromUrl(
+    "https://www.google.com/maps/place/Demo/@30.7,76.7,17z/data=!4m6!3m5!1s0x390fed0000000001:0x9f1a2b3c4d5e6f70!8m2"
+  );
+  assert.equal(cid, BigInt("0x9f1a2b3c4d5e6f70").toString(10));
+});
+
+test("resolveReviewLinkFromData follows exact Place ID -> HTML -> CID -> passthrough order", () => {
+  const fromUrl = resolveReviewLinkFromData(
+    "https://www.google.com/maps/place/Test/data=!3m1!1sChIJN1t_tDeuEmsRUsoyG83frY4",
+    '{"other":"ChIJZZZZZZZZZZZZZZZZZZZZZZZ"}'
+  );
+  assert.deepEqual(fromUrl, {
+    type: "writereview",
+    placeId: "ChIJN1t_tDeuEmsRUsoyG83frY4",
+    reviewUrl:
+      "https://search.google.com/local/writereview?placeid=ChIJN1t_tDeuEmsRUsoyG83frY4",
+  });
+
+  const fromHtml = resolveReviewLinkFromData(
+    "https://www.google.com/maps/place/Test/@30.7,76.7,17z",
+    '<script>window.APP_DATA=["ChIJN1t_tDeuEmsRUsoyG83frY4"];</script>'
+  );
+  assert.deepEqual(fromHtml, {
+    type: "writereview",
+    placeId: "ChIJN1t_tDeuEmsRUsoyG83frY4",
+    reviewUrl:
+      "https://search.google.com/local/writereview?placeid=ChIJN1t_tDeuEmsRUsoyG83frY4",
+  });
+
+  const fromCid = resolveReviewLinkFromData(
+    "https://www.google.com/maps/place/Test/data=!1s0x390f1234:0xdeadbeef",
+    "<html><body>No ChIJ here</body></html>"
+  );
+  assert.deepEqual(fromCid, {
+    type: "cid",
+    cid: BigInt("0xdeadbeef").toString(10),
+    reviewUrl: `https://maps.google.com/?cid=${BigInt("0xdeadbeef").toString(10)}`,
+  });
+
+  const passthrough = resolveReviewLinkFromData("https://example.com/reviews");
+  assert.deepEqual(passthrough, {
+    type: "passthrough",
+    reviewUrl: "https://example.com/reviews",
+  });
+});
+
+test("extractPlaceIdFromHtml requires 20+ trailing chars", () => {
+  assert.equal(extractPlaceIdFromHtml("ChIJshort"), null);
+  assert.equal(
+    extractPlaceIdFromHtml("foo ChIJ12345678901234567890 bar"),
+    "ChIJ12345678901234567890"
+  );
+});
+
+test("Google Maps host checks & SSRF allowlist behave safely", () => {
+  assert.equal(isShortGoogleMapsUrl("https://maps.app.goo.gl/abc123"), true);
+  assert.equal(isShortGoogleMapsUrl("https://goo.gl/maps/abc123"), true);
+  assert.equal(isAllowedGoogleFetchHost("maps.app.goo.gl"), true);
+  assert.equal(isAllowedGoogleFetchHost("www.google.co.in"), true);
+  assert.equal(isAllowedGoogleFetchHost("127.0.0.1"), false);
+  assert.equal(isAllowedGoogleFetchHost("localhost"), false);
+  assert.equal(shouldAutoResolveReviewLink("maps.app.goo.gl/xyz"), true);
+  assert.equal(
+    shouldAutoResolveReviewLink("https://www.google.com/maps/place/Cafe"),
+    true
+  );
+  assert.equal(shouldAutoResolveReviewLink("https://example.com/page"), false);
+});

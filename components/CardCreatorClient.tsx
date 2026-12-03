@@ -13,7 +13,6 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
-  Globe,
   IndianRupee,
   Layers,
   Loader2,
@@ -65,9 +64,11 @@ import { useEditorialReveal } from "@/lib/useEditorialReveal";
 import {
   AllInOneHubBuilder,
   INITIAL_ALL_IN_ONE_STATE,
+  hubFormToInput,
   type AllInOneHubFormState,
 } from "./AllInOneHubBuilder";
 import { AppShell } from "./AppShell";
+import { GoogleReviewLinkField } from "./GoogleReviewLinkField";
 import { LogoUploader } from "./LogoUploader";
 import { PublicAllInOneHub } from "./PublicAllInOneHub";
 import { QrCodePreview } from "./QrCodePreview";
@@ -379,31 +380,8 @@ export function CardCreatorClient({
       }
 
       case "all_in_one": {
-        const effectiveWhatsappPhone =
-          hubForm.enabledServices.includes("contact") &&
-          hubForm.whatsappSameAsContact
-            ? hubForm.contactPhone
-            : hubForm.whatsappPhone;
-        const hubInput = {
-          businessName: hubForm.businessName,
-          tagline: hubForm.tagline,
-          logoUrl,
-          enabledServices: hubForm.enabledServices,
-          googleReviewUrl: hubForm.googleReviewUrl,
-          contactPhone: hubForm.contactPhone,
-          contactRole: hubForm.contactRole,
-          contactEmail: hubForm.contactEmail,
-          contactCity: hubForm.contactCity,
-          whatsappPhone: effectiveWhatsappPhone,
-          whatsappMessage: hubForm.whatsappMessage,
-          instagramHandleOrUrl: hubForm.instagramHandleOrUrl,
-          upiId: hubForm.upiId,
-          upiPayeeName: hubForm.upiPayeeName,
-          upiAmount: hubForm.upiAmount,
-          upiNote: hubForm.upiNote,
-          websiteLabel: hubForm.websiteLabel,
-          websiteUrl: hubForm.websiteUrl,
-        };
+        const hubInput = hubFormToInput(hubForm, logoUrl);
+        const effectiveWhatsappPhone = hubInput.whatsappPhone ?? "";
         const validation = validateAllInOneHub(hubInput);
         const serializedHub = serializeAllInOneHubPayload(hubInput);
         const previewHub = validation.sanitized ?? {
@@ -1167,31 +1145,12 @@ export function CardCreatorClient({
                   >
                     Destination Google Review URL *
                   </label>
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <div className="relative flex-1 min-w-0">
-                      <Globe
-                        className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6A6D6B]"
-                        aria-hidden="true"
-                      />
-                      <input
-                        id="dest-url"
-                        type="url"
-                        required
-                        value={destinationUrl}
-                        onChange={(e) => setDestinationUrl(e.target.value)}
-                        placeholder="https://g.page/r/your-business/review"
-                        className="w-full pl-9 pr-3 py-2.5 rounded-2xl font-mono text-xs text-[#151617] bg-[#F4F5F4] border border-[#E6E8E7] focus:bg-white focus:border-[#151617] focus:outline-none transition-colors"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleTestLink}
-                      className="tr-btn-press justify-center px-4 py-2.5 sm:py-2 rounded-full bg-[#F4F5F4] border border-[#E6E8E7] hover:bg-[#EAECEB] text-[#151617] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-                    >
-                      <span>Test Link</span>
-                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
+                  <GoogleReviewLinkField
+                    id="dest-url"
+                    value={destinationUrl}
+                    onChange={setDestinationUrl}
+                    required
+                  />
                 </div>
               )}
 

@@ -176,6 +176,7 @@ test("All-in-One Hub validates selected platforms and round-trips cleanly", () =
     tagline: "Artisan Coffee · Chandigarh",
     enabledServices: ["upi", "google_review", "whatsapp", "instagram", "contact"],
     googleReviewUrl: "g.page/r/spiceroute/review",
+    contactName: "Chef Vikram",
     contactPhone: "+91 98765 43210",
     contactEmail: "hello@spiceroute.in",
     contactCity: "Sector 17, Chandigarh",
@@ -200,6 +201,7 @@ test("All-in-One Hub validates selected platforms and round-trips cleanly", () =
     "upi",
   ]);
   assert.equal(parsed.googleReviewUrl, "https://g.page/r/spiceroute/review");
+  assert.equal(parsed.contact?.fullName, "Chef Vikram");
   assert.equal(parsed.contact?.phone, "+919876543210");
   assert.equal(parsed.whatsapp?.url, "https://wa.me/919876543210?text=Hi!%20Table%20booking%20inquiry");
   assert.equal(parsed.instagram?.url, "https://instagram.com/spiceroutecafe");

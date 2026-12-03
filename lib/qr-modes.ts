@@ -83,6 +83,7 @@ export interface AllInOneHubInput {
   logoUrl?: string | null;
   enabledServices: AllInOneServiceId[];
   googleReviewUrl?: string;
+  contactName?: string;
   contactPhone?: string;
   contactRole?: string;
   contactEmail?: string;
@@ -617,7 +618,7 @@ export function validateAllInOneHub(input: AllInOneHubInput): AllInOneValidation
       };
     }
     resolved.contact = {
-      fullName: businessName,
+      fullName: input.contactName?.trim() || businessName,
       phone,
       role: input.contactRole?.trim() || resolved.tagline || undefined,
       email: input.contactEmail?.trim() || undefined,
@@ -650,6 +651,9 @@ export function serializeAllInOneHubPayload(input: AllInOneHubInput): string | n
   if (sanitized.googleReviewUrl) params.set("gr", sanitized.googleReviewUrl);
 
   if (sanitized.contact) {
+    if (sanitized.contact.fullName !== sanitized.businessName) {
+      params.set("cn", sanitized.contact.fullName);
+    }
     params.set("cp", sanitized.contact.phone);
     if (sanitized.contact.role) params.set("cr", sanitized.contact.role);
     if (sanitized.contact.email) params.set("ce", sanitized.contact.email);
@@ -698,6 +702,7 @@ export function parseAllInOneHubPayload(raw: string): ResolvedAllInOneHub | null
       logoUrl: params.get("l") ?? null,
       enabledServices: serviceTokens,
       googleReviewUrl: params.get("gr") ?? undefined,
+      contactName: params.get("cn") ?? undefined,
       contactPhone: params.get("cp") ?? undefined,
       contactRole: params.get("cr") ?? undefined,
       contactEmail: params.get("ce") ?? undefined,
