@@ -66,7 +66,7 @@ export async function getAuthenticatedServerContext(): Promise<AuthenticatedServ
       userEmail:
         typeof data.claims.email === "string"
           ? data.claims.email
-          : "reseller@tapreview.app",
+          : "reseller@qrnova.app",
     };
   } catch (err) {
     console.error("[supabase/server] Failed to resolve auth claims:", err);

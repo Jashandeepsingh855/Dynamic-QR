@@ -23,9 +23,16 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "TapReview Suite — Modular Agency Operating Console",
+  title: "QRNova — Dynamic QR & NFC Operating Console",
   description:
-    "All-in-one agency operating suite for dynamic QR & NFC review standees, 3-page UPI PDF invoices, client job tracking, and upcoming modular studio tools.",
+    "All-in-one operating suite for QRNova dynamic QR & NFC standees, smart hubs, 3-page UPI PDF invoices, and client job tracking.",
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "32x32" },
+    ],
+    shortcut: "/icon.svg",
+  },
 };
 
 export const viewport: Viewport = {

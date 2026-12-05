@@ -173,7 +173,7 @@ export function PublicContactCard({ contact, slug }: PublicContactCardProps) {
         </section>
 
         <p className="text-center text-[11px] font-medium text-[#6A6D6B] pb-1">
-          Powered by TapReview Suite · Works on iPhone &amp; Android
+          Powered by <span className="font-semibold text-[#151617]">QRNova</span> · Works on iPhone &amp; Android
         </p>
       </div>
     </main>

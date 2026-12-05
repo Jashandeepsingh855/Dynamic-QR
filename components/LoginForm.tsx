@@ -10,6 +10,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { QRNovaLogo } from "./QRNovaLogo";
 import { useEditorialReveal } from "@/lib/useEditorialReveal";
 
 export function LoginForm({ isConfigured }: { isConfigured: boolean }) {
@@ -63,11 +64,8 @@ export function LoginForm({ isConfigured }: { isConfigured: boolean }) {
           data-reveal-hero
           className="flex flex-col items-center text-center space-y-2.5 pt-2"
         >
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-[#E6E8E7] text-xs font-bold text-[#151617]">
-            <span>
-              TR<span className="text-[#C79C5B]">+</span>
-            </span>
-            <span className="text-[#6A6D6B] font-semibold">TapReview Suite</span>
+          <div className="inline-flex items-center px-3.5 py-1.5 rounded-full bg-white border border-[#E6E8E7] shadow-xs">
+            <QRNovaLogo size="xs" />
           </div>
           <h1 className="font-heading text-3xl font-bold text-[#151617] tracking-[-0.03em] leading-tight">
             Standees, billing &amp; client jobs cleanly.

@@ -13,7 +13,7 @@ import {
 } from "@/lib/review-link";
 
 const MAX_HTML_SCAN_BYTES = 1_500_000;
-const RESOLVER_UA = "TapReviewLinkResolver/1.0";
+const RESOLVER_UA = "QRNovaLinkResolver/1.0";
 
 /**
  * Expand Google short URLs (`maps.app.goo.gl`, `goo.gl`, `g.page`) cleanly.

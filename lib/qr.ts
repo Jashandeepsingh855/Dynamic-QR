@@ -144,7 +144,7 @@ export function buildQrStylingOptions({
     width: size,
     height: size,
     type,
-    data: url || "https://tapreview.app",
+    data: url || "https://qrnova.app",
     margin,
     qrOptions: {
       errorCorrectionLevel: "H",
@@ -279,7 +279,7 @@ export async function downloadPrintReadyQrPng({
     const pngUrl = canvas.toDataURL("image/png");
     const link = document.createElement("a");
     link.href = pngUrl;
-    link.download = `${slug || "tapreview"}-print-qr.png`;
+    link.download = `${slug || "qrnova"}-print-qr.png`;
     document.body.appendChild(link);
     link.click();
     link.remove();

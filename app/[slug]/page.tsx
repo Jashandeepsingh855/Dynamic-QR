@@ -21,6 +21,7 @@ import {
 } from "@/lib/qr-modes";
 import { PublicAllInOneHub } from "@/components/PublicAllInOneHub";
 import { PublicContactCard } from "@/components/PublicContactCard";
+import { QRNovaLogo } from "@/components/QRNovaLogo";
 import { getSupabaseEnvConfig } from "@/lib/supabase/config";
 
 export const dynamic = "force-dynamic";
@@ -143,7 +144,7 @@ export default async function DynamicSlugRedirectPage({
     ? "Link Paused"
     : "Link Inactive";
 
-  const businessLabel = card?.business_name?.trim() || "TapReview Standee";
+  const businessLabel = card?.business_name?.trim() || "QRNova Standee";
   const formattedEnd = formatShortSubscriptionDate(card?.end_date);
   const formattedStart = formatShortSubscriptionDate(card?.start_date);
   const hasScheduleDates = Boolean(card?.start_date || card?.end_date);
@@ -158,7 +159,7 @@ export default async function DynamicSlugRedirectPage({
       }. Contact support if you need early activation.`
     : isPaused
     ? `The QR & NFC link for ${businessLabel} is currently paused. Contact support to reactivate routing without reprinting.`
-    : `This TapReview QR or NFC link is inactive or has not been assigned to an active destination yet.`;
+    : `This QRNova QR or NFC link is inactive or has not been assigned to an active destination yet.`;
 
   const StatusIcon = isExpired
     ? ClockAlert
@@ -169,13 +170,17 @@ export default async function DynamicSlugRedirectPage({
     : ShieldAlert;
 
   const emailSubject = isExpired
-    ? `Renew TapReview Plan: ${businessLabel} (/${slug})`
-    : `Activate TapReview Standee: ${businessLabel} (/${slug})`;
+    ? `Renew QRNova Plan: ${businessLabel} (/${slug})`
+    : `Activate QRNova Standee: ${businessLabel} (/${slug})`;
 
   return (
     <main className="min-h-screen bg-[#111214] text-[#F4F5F4] flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-md bg-[#1B1C1F] rounded-[32px] border border-white/10 shadow-[0_32px_80px_-24px_rgba(0,0,0,0.75)] p-3">
         <div className="bg-[#16171A] rounded-[26px] border border-white/8 p-7 text-center space-y-5">
+          <div className="flex justify-center">
+            <QRNovaLogo size="sm" tone="dark" />
+          </div>
+
           <div className="mx-auto w-14 h-14 rounded-2xl bg-[#25262A] border border-white/10 flex items-center justify-center text-[#F5E0C0]">
             <Nfc className="w-7 h-7" aria-hidden="true" />
           </div>
@@ -215,7 +220,7 @@ export default async function DynamicSlugRedirectPage({
           </div>
 
           <a
-            href={`mailto:support@tapreview.app?subject=${encodeURIComponent(
+            href={`mailto:support@qrnova.app?subject=${encodeURIComponent(
               emailSubject
             )}`}
             className="tr-btn-press inline-flex w-full min-h-[44px] items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#F5E0C0] hover:bg-[#ECD0A6] text-[#151617] text-sm font-semibold"
@@ -225,7 +230,7 @@ export default async function DynamicSlugRedirectPage({
           </a>
 
           <p className="text-[11px] text-[#6A6D6B]">
-            Powered by TapReview · Dynamic QR &amp; NFC Routing
+            Powered by QRNova · Dynamic QR &amp; NFC Routing
           </p>
         </div>
       </div>

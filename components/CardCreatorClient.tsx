@@ -73,6 +73,7 @@ import { GoogleReviewLinkField } from "./GoogleReviewLinkField";
 import { LogoUploader } from "./LogoUploader";
 import { PublicAllInOneHub } from "./PublicAllInOneHub";
 import { QrCodePreview } from "./QrCodePreview";
+import { QRNovaLogo } from "./QRNovaLogo";
 import { SubscriptionScheduleFields } from "./SubscriptionScheduleFields";
 import { useToast } from "./ToastProvider";
 
@@ -237,7 +238,7 @@ export function CardCreatorClient({
         const isReady = Boolean(offlineVcard);
         const encodedPayload = isDynamic
           ? liveCardUrl
-          : offlineVcard || "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:TapReview Contact\r\nEND:VCARD";
+          : offlineVcard || "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:QRNova Contact\r\nEND:VCARD";
         const serializedContact = serializeDynamicContactPayload(vcardInput);
         return {
           isReady,
@@ -343,7 +344,7 @@ export function CardCreatorClient({
             : invalidAmount
             ? "Fixed amount must be greater than ₹0 (or leave blank)."
             : null,
-          encodedPayload: upiUri || "upi://pay?pa=studio@upi&pn=TapReview&cu=INR",
+          encodedPayload: upiUri || "upi://pay?pa=studio@upi&pn=QRNova&cu=INR",
           storageDestination: upiUri ?? "",
           recordTitle: upiPayeeName.trim() || upiId.trim() || "UPI Payment Standee",
           recordPhone: upiId.trim() || null,
@@ -463,7 +464,7 @@ export function CardCreatorClient({
                   label: hubForm.websiteLabel.trim() || "Visit Website / Menu",
                   url:
                     normalizeDestinationUrl(hubForm.websiteUrl) ||
-                    "https://tapreview.app",
+                    "https://qrnova.app",
                 },
               }
             : {}),
@@ -2147,9 +2148,7 @@ export function CardCreatorClient({
               ) : (
                 <div className="relative w-full max-w-[350px] mx-auto rounded-[26px] bg-white border border-white p-6 flex flex-col items-center text-center gap-4 shadow-sm">
                   <div className="w-full flex items-center justify-between">
-                    <span className="font-heading text-xs font-extrabold text-[#151617]">
-                      TR<span className="text-[#C79C5B]">+</span> TapReview Suite
-                    </span>
+                    <QRNovaLogo size="xs" />
                     <span className="px-2.5 py-0.5 rounded-full bg-[#D6E2FA] text-[#151617] text-[10px] font-bold">
                       {modeMeta.defaultBadge}
                     </span>

@@ -21,6 +21,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { QRNovaLogo } from "./QRNovaLogo";
 
 interface AppShellProps {
   userEmail: string;
@@ -254,10 +255,10 @@ export function AppShell({
           <div className="flex flex-col items-center gap-3">
             <Link
               href="/dashboard"
-              className="font-heading text-base font-extrabold tracking-tight text-[#151617] hover:opacity-75 transition-opacity"
-              title="TapReview Suite"
+              className="hover:opacity-80 transition-opacity"
+              title="QRNova"
             >
-              TR<span className="text-[#C79C5B]">+</span>
+              <QRNovaLogo size="sm" showWordmark={false} />
             </Link>
 
             <Link
@@ -366,10 +367,9 @@ export function AppShell({
                   <Link
                     href="/dashboard"
                     onClick={() => setMobileOpen(false)}
-                    className="font-heading text-lg font-extrabold tracking-tight text-[#151617]"
+                    className="inline-flex items-center"
                   >
-                    TR<span className="text-[#C79C5B]">+</span>{" "}
-                    <span className="text-sm font-bold ml-1">TapReview Suite</span>
+                    <QRNovaLogo size="sm" />
                   </Link>
                   <button
                     type="button"
@@ -493,11 +493,11 @@ export function AppShell({
 
                 <Link
                   href="/dashboard"
-                  className="lg:hidden font-heading text-base font-extrabold tracking-tight text-[#151617] whitespace-nowrap"
+                  className="lg:hidden inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
-                  TR<span className="text-[#C79C5B]">+</span>{" "}
-                  <span className="text-xs font-bold text-[#6A6D6B] ml-0.5">
-                    {mobileSectionLabel}
+                  <QRNovaLogo size="xs" />
+                  <span className="text-xs font-semibold text-[#6A6D6B]">
+                    · {mobileSectionLabel}
                   </span>
                 </Link>
 

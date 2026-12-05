@@ -814,7 +814,7 @@ export function DashboardClient({
               <div className="space-y-1">
                 <h3 className="font-heading text-base font-bold text-[#151617]">
                   {cards.length === 0
-                    ? "No TapReview standees created yet"
+                    ? "No QRNova standees created yet"
                     : "No matching standees found"}
                 </h3>
                 <p className="text-sm text-[#6A6D6B] max-w-sm mx-auto">

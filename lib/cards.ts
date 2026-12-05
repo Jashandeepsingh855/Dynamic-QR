@@ -99,7 +99,7 @@ export function resolveCanonicalOrigin(
     return runtimeOrigin.replace(/\/+$/, "");
   }
 
-  return "https://tapreview.app";
+  return "https://qrnova.app";
 }
 
 /** Format a Date into YYYY-MM-DD in local calendar time for <input type="date">. */

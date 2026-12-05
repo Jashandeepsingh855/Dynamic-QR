@@ -510,7 +510,7 @@ export function PublicAllInOneHub({
       )}
 
       <p className="text-center text-[11px] font-medium text-[#6A6D6B] pt-0.5">
-        Tap any option · Powered by TapReview
+        Tap any option · Powered by <span className="font-semibold text-[#151617]">QRNova</span>
       </p>
     </div>
   );
