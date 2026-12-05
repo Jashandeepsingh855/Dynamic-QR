@@ -9,6 +9,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
 
 # Optional API keys
 GEMINI_API_KEY=your-gemini-api-key
+OPENROUTER_API_KEY=your-openrouter-api-key
 PEXELS_API_KEY=your-pexels-api-key
 
 # Canonical production domain (prevents preview URLs from being encoded in printed QR codes)

@@ -9,6 +9,7 @@ interface LogoUploaderProps {
   value: string | null;
   onChange: (url: string | null) => void;
   userId: string;
+  tone?: "light" | "dark";
 }
 
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -18,7 +19,13 @@ const MIME_TO_EXT: Record<string, string> = {
   "image/webp": "webp",
 };
 
-export function LogoUploader({ value, onChange, userId }: LogoUploaderProps) {
+export function LogoUploader({
+  value,
+  onChange,
+  userId,
+  tone = "light",
+}: LogoUploaderProps) {
+  const isDark = tone === "dark";
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -88,9 +95,21 @@ export function LogoUploader({ value, onChange, userId }: LogoUploaderProps) {
       />
 
       {value ? (
-        <div className="p-3.5 rounded-2xl bg-[#F4F5F4] border border-[#E6E8E7] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <div
+          className={`p-3.5 rounded-2xl border flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 ${
+            isDark
+              ? "bg-[#111214] border-white/12"
+              : "bg-[#F4F5F4] border-[#E6E8E7]"
+          }`}
+        >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-12 h-12 p-1.5 rounded-2xl bg-white border border-[#E6E8E7] flex items-center justify-center shrink-0 overflow-hidden">
+            <div
+              className={`w-12 h-12 p-1.5 rounded-2xl border flex items-center justify-center shrink-0 overflow-hidden ${
+                isDark
+                  ? "bg-[#1C1D20] border-white/12"
+                  : "bg-white border-[#E6E8E7]"
+              }`}
+            >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={value}
@@ -99,10 +118,18 @@ export function LogoUploader({ value, onChange, userId }: LogoUploaderProps) {
               />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-bold text-[#151617] truncate">
+              <p
+                className={`text-sm font-bold truncate ${
+                  isDark ? "text-white" : "text-[#151617]"
+                }`}
+              >
                 Logo Ready
               </p>
-              <p className="text-xs text-[#6A6D6B] truncate">
+              <p
+                className={`text-xs truncate ${
+                  isDark ? "text-[#9A9D9B]" : "text-[#6A6D6B]"
+                }`}
+              >
                 Stored permanently in Supabase Storage
               </p>
             </div>
@@ -112,7 +139,11 @@ export function LogoUploader({ value, onChange, userId }: LogoUploaderProps) {
               type="button"
               disabled={uploading}
               onClick={() => inputRef.current?.click()}
-              className="tr-btn-press px-3.5 py-2 rounded-full bg-white border border-[#E6E8E7] text-[#151617] text-xs font-semibold hover:bg-[#EAECEB] cursor-pointer"
+              className={`tr-btn-press px-3.5 py-2 rounded-full border text-xs font-semibold cursor-pointer ${
+                isDark
+                  ? "bg-[#1C1D20] border-white/12 text-white hover:bg-[#25272B]"
+                  : "bg-white border-[#E6E8E7] text-[#151617] hover:bg-[#EAECEB]"
+              }`}
             >
               {uploading ? "Uploading..." : "Change"}
             </button>
@@ -120,7 +151,11 @@ export function LogoUploader({ value, onChange, userId }: LogoUploaderProps) {
               type="button"
               disabled={uploading}
               onClick={() => onChange(null)}
-              className="tr-btn-press px-3.5 py-2 rounded-full bg-white border border-rose-200 text-[#DC2626] text-xs font-semibold hover:bg-rose-50 inline-flex items-center justify-center gap-1 cursor-pointer"
+              className={`tr-btn-press px-3.5 py-2 rounded-full border text-xs font-semibold inline-flex items-center justify-center gap-1 cursor-pointer ${
+                isDark
+                  ? "bg-rose-500/10 border-rose-500/30 text-rose-300 hover:bg-rose-500/20"
+                  : "bg-white border-rose-200 text-[#DC2626] hover:bg-rose-50"
+              }`}
             >
               <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Remove</span>
@@ -145,7 +180,11 @@ export function LogoUploader({ value, onChange, userId }: LogoUploaderProps) {
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}
           className={`rounded-2xl border border-dashed p-5 text-center cursor-pointer transition-colors ${
-            dragging
+            isDark
+              ? dragging
+                ? "border-[#F5E0C0] bg-[#F5E0C0]/10"
+                : "border-white/20 bg-[#111214] hover:border-[#F5E0C0]/50 hover:bg-[#1C1D20]"
+              : dragging
               ? "border-[#151617] bg-[#F5E0C0]/60"
               : "border-[#C7CAC8] bg-[#F4F5F4] hover:border-[#151617]/50 hover:bg-[#EAECEB]/60"
           }`}
@@ -158,12 +197,20 @@ export function LogoUploader({ value, onChange, userId }: LogoUploaderProps) {
                 <UploadCloud className="w-5 h-5" aria-hidden="true" />
               )}
             </div>
-            <p className="text-sm font-semibold text-[#151617]">
+            <p
+              className={`text-sm font-semibold ${
+                isDark ? "text-white" : "text-[#151617]"
+              }`}
+            >
               {uploading
                 ? "Uploading logo to cloud..."
                 : "Tap to upload logo, or drag and drop"}
             </p>
-            <p className="text-xs text-[#6A6D6B] inline-flex items-center gap-1 flex-wrap justify-center">
+            <p
+              className={`text-xs inline-flex items-center gap-1 flex-wrap justify-center ${
+                isDark ? "text-[#9A9D9B]" : "text-[#6A6D6B]"
+              }`}
+            >
               <ImageIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>PNG, JPG, or WebP · Max 5 MB</span>
             </p>

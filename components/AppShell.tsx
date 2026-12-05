@@ -19,6 +19,7 @@ import {
   Nfc,
   ArrowLeft,
   Sparkles,
+  UtensilsCrossed,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { QRNovaLogo } from "./QRNovaLogo";
@@ -45,6 +46,12 @@ const WORKSPACE_MODULES: WorkspaceModuleSlot[] = [
     match: (p) => p === "/dashboard" || p.startsWith("/cards"),
   },
   {
+    id: "menus",
+    label: "Menu QR",
+    href: "/menus",
+    match: (p) => p.startsWith("/menus"),
+  },
+  {
     id: "invoices",
     label: "Invoices",
     href: "/bills",
@@ -65,11 +72,6 @@ const WORKSPACE_MODULES: WorkspaceModuleSlot[] = [
 ];
 
 const UPCOMING_MODULES = [
-  {
-    title: "Digital Menu & Catalog Builder",
-    note: "Publish live QR menus linked directly to existing client standees.",
-    tone: "sand" as const,
-  },
   {
     title: "Video Proofing & Reel Approvals",
     note: "Share reel cuts with timestamp client notes before final billing.",
@@ -100,6 +102,7 @@ export function AppShell({
   const [signingOut, setSigningOut] = useState(false);
 
   const initials = userEmail.slice(0, 2).toUpperCase() || "TS";
+  const isMenuSection = pathname.startsWith("/menus");
   const isBillingSection = pathname.startsWith("/bills");
   const isTrackerSection = pathname.startsWith("/tracker");
   const isInvoiceOrTracker = isBillingSection || isTrackerSection;
@@ -147,6 +150,12 @@ export function AppShell({
       active: pathname.startsWith("/cards/new"),
     },
     {
+      href: "/menus",
+      label: "Menu QR Studio",
+      icon: UtensilsCrossed,
+      active: pathname.startsWith("/menus"),
+    },
+    {
       href: "/bills",
       label: "All 3-Page Invoices",
       icon: Receipt,
@@ -191,6 +200,17 @@ export function AppShell({
       ],
     },
     {
+      title: "Menu QR Studio",
+      items: [
+        {
+          href: "/menus",
+          label: "AI Menu Builder & QR",
+          icon: UtensilsCrossed,
+          active: pathname.startsWith("/menus"),
+        },
+      ],
+    },
+    {
       title: "3-Page UPI Invoices",
       items: [
         {
@@ -226,7 +246,9 @@ export function AppShell({
     },
   ];
 
-  const currentSectionLabel = isTrackerSection
+  const currentSectionLabel = isMenuSection
+    ? "Menu QR Studio"
+    : isTrackerSection
     ? "Jobs & Revenue"
     : isBillingSection
     ? "3-Page UPI Invoices"
@@ -234,7 +256,9 @@ export function AppShell({
     ? "UPI & Brand Settings"
     : "QR & NFC Standees";
 
-  const mobileSectionLabel = isTrackerSection
+  const mobileSectionLabel = isMenuSection
+    ? "Menu QR"
+    : isTrackerSection
     ? "Jobs"
     : isBillingSection
     ? "Invoices"
@@ -573,10 +597,10 @@ export function AppShell({
               </div>
             </div>
 
-            {/* Clean Single-Row Switcher on Mobile / Tablet (<xl) */}
+            {/* Clean Switcher on Mobile / Tablet (<xl) */}
             <nav
               aria-label="Compact workspace tool switcher"
-              className="xl:hidden grid grid-cols-5 items-center gap-1 p-1 rounded-full bg-white border border-[#E6E8E7]"
+              className="xl:hidden grid grid-cols-3 sm:grid-cols-6 items-center gap-1 p-1 rounded-2xl sm:rounded-full bg-white border border-[#E6E8E7]"
             >
               {WORKSPACE_MODULES.map((mod) => {
                 const active = mod.match(pathname);
