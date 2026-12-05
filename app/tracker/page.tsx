@@ -3,6 +3,8 @@ import { createClient, isSupabaseServerConfigured } from "@/lib/supabase/server"
 import { BillsListClient } from "@/components/BillsListClient";
 import type { PrimaryServiceFilter } from "@/lib/billing";
 
+export const dynamic = "force-dynamic";
+
 const VALID_CATEGORIES = new Set<PrimaryServiceFilter>([
   "video_editing",
   "web_menu",

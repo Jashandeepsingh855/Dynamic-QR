@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { createClient, isSupabaseServerConfigured } from "@/lib/supabase/server";
 import { BillsListClient } from "@/components/BillsListClient";
 
+export const dynamic = "force-dynamic";
+
 export default async function MonthlySalesPage() {
   if (!isSupabaseServerConfigured()) {
     redirect("/login");

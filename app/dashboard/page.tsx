@@ -3,6 +3,8 @@ import { createClient, isSupabaseServerConfigured } from "@/lib/supabase/server"
 import { Card } from "@/lib/types";
 import { DashboardClient } from "@/components/DashboardClient";
 
+export const dynamic = "force-dynamic";
+
 export default async function DashboardPage() {
   if (!isSupabaseServerConfigured()) {
     redirect("/login");

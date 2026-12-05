@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { createClient, isSupabaseServerConfigured } from "@/lib/supabase/server";
 import { PaymentSettingsClient } from "@/components/PaymentSettingsClient";
 
+export const dynamic = "force-dynamic";
+
 export default async function SettingsPage() {
   if (!isSupabaseServerConfigured()) {
     redirect("/login");

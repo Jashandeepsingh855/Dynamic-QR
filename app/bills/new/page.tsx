@@ -3,6 +3,8 @@ import { createClient, isSupabaseServerConfigured } from "@/lib/supabase/server"
 import { generateInvoiceNumber } from "@/lib/billing";
 import { InvoiceStudioClient } from "@/components/InvoiceStudioClient";
 
+export const dynamic = "force-dynamic";
+
 export default async function NewInvoicePage({
   searchParams,
 }: {
