@@ -16,6 +16,8 @@ create table if not exists public.cards (
   qr_label text,
   scan_count integer not null default 0 check (scan_count >= 0),
   is_active boolean not null default true,
+  start_date date,
+  end_date date,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -80,8 +82,15 @@ create policy "Authenticated users can delete own cards"
   using ((select auth.uid()) = user_id);
 
 -- 3. Minimal public RPCs for /[slug] redirects (no client_phone/user_id exposure)
+drop function if exists public.resolve_card_destination(text);
 create or replace function public.resolve_card_destination(card_slug text)
-returns table(destination_url text, is_active boolean)
+returns table(
+  destination_url text,
+  is_active boolean,
+  business_name text,
+  start_date date,
+  end_date date
+)
 language plpgsql
 security definer
 set search_path = ''
@@ -89,8 +98,17 @@ as $$
 begin
   return query
   select
-    case when c.is_active then c.destination_url else '' end as destination_url,
-    c.is_active
+    case
+      when c.is_active
+        and (c.start_date is null or c.start_date <= (now() + interval '14 hours')::date)
+        and (c.end_date is null or c.end_date >= (now() - interval '14 hours')::date)
+      then c.destination_url
+      else ''
+    end as destination_url,
+    c.is_active,
+    c.business_name,
+    c.start_date,
+    c.end_date
   from public.cards c
   where c.slug = card_slug
   limit 1;
@@ -113,7 +131,9 @@ begin
   update public.cards
   set scan_count = scan_count + 1
   where slug = card_slug
-    and is_active = true;
+    and is_active = true
+    and (start_date is null or start_date <= (now() + interval '14 hours')::date)
+    and (end_date is null or end_date >= (now() - interval '14 hours')::date);
 end;
 $$;
 

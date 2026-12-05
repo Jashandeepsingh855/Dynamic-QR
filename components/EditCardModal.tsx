@@ -15,7 +15,11 @@ import {
   Code2,
 } from "lucide-react";
 import { Card, QR_COLOR_SWATCHES } from "@/lib/types";
-import { isValidHexColor, normalizeDestinationUrl } from "@/lib/cards";
+import {
+  isValidHexColor,
+  normalizeDestinationUrl,
+  toDateInputString,
+} from "@/lib/cards";
 import {
   QR_MODES,
   describeCardDestination,
@@ -36,6 +40,7 @@ import {
 import { GoogleReviewLinkField } from "./GoogleReviewLinkField";
 import { LogoUploader } from "./LogoUploader";
 import { QrCodePreview } from "./QrCodePreview";
+import { SubscriptionScheduleFields } from "./SubscriptionScheduleFields";
 import { useToast } from "./ToastProvider";
 
 interface EditCardModalProps {
@@ -72,6 +77,10 @@ export function EditCardModal({
   );
   const [logoUrl, setLogoUrl] = useState<string | null>(card.logo_url);
   const [isActive, setIsActive] = useState(card.is_active);
+  const [startDate, setStartDate] = useState(() =>
+    toDateInputString(card.start_date)
+  );
+  const [endDate, setEndDate] = useState(() => toDateInputString(card.end_date));
   const [showRawPayload, setShowRawPayload] = useState(false);
   const [saving, setSaving] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -148,6 +157,11 @@ export function EditCardModal({
       }
     }
 
+    if (startDate && endDate && endDate < startDate) {
+      showToast("End Date cannot be earlier than Start Date.", "error");
+      return;
+    }
+
     const finalColor = isValidHexColor(qrColor) ? qrColor : "#151617";
 
     setSaving(true);
@@ -163,13 +177,22 @@ export function EditCardModal({
           qr_color: finalColor,
           qr_label: qrLabel.trim() || `Review ${cleanName}`,
           is_active: isActive,
+          start_date: startDate || null,
+          end_date: endDate || null,
         })
         .eq("id", card.id)
         .eq("user_id", userId)
         .select()
         .single();
 
-      if (error) throw error;
+      if (error) {
+        if (error.code === "PGRST204" || error.code === "42703") {
+          throw new Error(
+            "Database is missing start_date / end_date columns. Run supabase-subscription-migration.sql in Supabase first."
+          );
+        }
+        throw error;
+      }
       showToast("Card updated and synced to cloud.");
       onSaved(data as Card);
       onClose();
@@ -513,6 +536,22 @@ export function EditCardModal({
                 {qrLabel || `Review ${businessName}`}
               </span>
             </div>
+          </div>
+
+          {/* Subscription Plan & Expiry Dates */}
+          <div className="space-y-1.5 pt-1">
+            <span className="block text-xs font-semibold text-[#151617]">
+              Plan &amp; Subscription Dates
+            </span>
+            <SubscriptionScheduleFields
+              idPrefix="edit-card"
+              startDate={startDate}
+              endDate={endDate}
+              isActive={isActive}
+              onStartDateChange={setStartDate}
+              onEndDateChange={setEndDate}
+              offlineNote={destSummary.isOfflinePayload}
+            />
           </div>
 
           {/* Card Status Radio */}

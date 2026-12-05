@@ -35,6 +35,7 @@ import {
 } from "@/lib/types";
 import {
   RESERVED_SLUGS,
+  formatLocalDateInput,
   generateCardSlug,
   isPreviewDeploymentHost,
   isValidHexColor,
@@ -72,6 +73,7 @@ import { GoogleReviewLinkField } from "./GoogleReviewLinkField";
 import { LogoUploader } from "./LogoUploader";
 import { PublicAllInOneHub } from "./PublicAllInOneHub";
 import { QrCodePreview } from "./QrCodePreview";
+import { SubscriptionScheduleFields } from "./SubscriptionScheduleFields";
 import { useToast } from "./ToastProvider";
 
 interface CardCreatorClientProps {
@@ -163,6 +165,10 @@ export function CardCreatorClient({
   const [hubPreviewTab, setHubPreviewTab] = useState<"qr" | "dashboard">("qr");
   const [customOriginInput, setCustomOriginInput] = useState("");
   const [editingOrigin, setEditingOrigin] = useState(false);
+
+  // Subscription validity dates
+  const [startDate, setStartDate] = useState(() => formatLocalDateInput());
+  const [endDate, setEndDate] = useState("");
 
   const [saving, setSaving] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -710,6 +716,10 @@ export function CardCreatorClient({
       showToast(`"${finalSlug}" is a reserved system path.`, "error");
       return;
     }
+    if (startDate && endDate && endDate < startDate) {
+      showToast("End Date cannot be earlier than Start Date.", "error");
+      return;
+    }
 
     const finalColor = isValidHexColor(qrColor) ? qrColor : "#151617";
 
@@ -726,9 +736,16 @@ export function CardCreatorClient({
         qr_color: finalColor,
         qr_label: effectiveLabel,
         is_active: true,
+        start_date: startDate || null,
+        end_date: endDate || null,
       });
 
       if (error) {
+        if (error.code === "PGRST204" || error.code === "42703") {
+          throw new Error(
+            "Database is missing start_date / end_date columns. Run supabase-subscription-migration.sql in Supabase first."
+          );
+        }
         if (error.code === "23505") {
           throw new Error(
             `Slug "/${finalSlug}" is already taken. Click Auto-Generate ID or choose another.`
@@ -1636,6 +1653,35 @@ export function CardCreatorClient({
               </section>
             )}
 
+            {/* Subscription Plan & Validity Section */}
+            <section
+              data-reveal-section
+              className="bg-white border border-[#E6E8E7] rounded-[28px] p-5 sm:p-6 space-y-4"
+            >
+              <div className="flex items-center gap-3 pb-3 border-b border-[#E6E8E7]">
+                <span className="flex items-center justify-center w-8 h-8 rounded-full bg-[#D6E2FA] text-[#151617] text-xs font-bold">
+                  {activeMode === "google_review" ? "3" : "2"}
+                </span>
+                <div>
+                  <h2 className="font-heading text-base font-bold text-[#151617]">
+                    Plan &amp; Subscription Validity
+                  </h2>
+                  <p className="text-xs text-[#6A6D6B]">
+                    Set yearly or custom dates so expired plans stop routing automatically
+                  </p>
+                </div>
+              </div>
+
+              <SubscriptionScheduleFields
+                idPrefix="create-card"
+                startDate={startDate}
+                endDate={endDate}
+                onStartDateChange={setStartDate}
+                onEndDateChange={setEndDate}
+                offlineNote={!showSlugControls}
+              />
+            </section>
+
             {/* Section 3: Shared Custom QR & Print Appearance */}
             <section
               data-reveal-section
@@ -1643,7 +1689,7 @@ export function CardCreatorClient({
             >
               <div className="flex items-center gap-3 pb-3 border-b border-[#E6E8E7]">
                 <span className="flex items-center justify-center w-8 h-8 rounded-full bg-[#F5E0C0] text-[#151617] text-xs font-bold">
-                  {activeMode === "google_review" ? "3" : "2"}
+                  {activeMode === "google_review" ? "4" : "3"}
                 </span>
                 <div>
                   <h2 className="font-heading text-base font-bold text-[#151617]">

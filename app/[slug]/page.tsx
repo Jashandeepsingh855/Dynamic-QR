@@ -1,14 +1,36 @@
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
-import { Nfc, Mail, ShieldAlert } from "lucide-react";
-import { isSafeHttpUrl } from "@/lib/cards";
+import {
+  CalendarClock,
+  ClockAlert,
+  Mail,
+  Nfc,
+  PauseCircle,
+  ShieldAlert,
+} from "lucide-react";
+import {
+  formatShortSubscriptionDate,
+  formatSubscriptionRange,
+  getStandeeEffectiveStatus,
+  isSafeHttpUrl,
+} from "@/lib/cards";
 import {
   parseAllInOneHubPayload,
   parseDynamicContactPayload,
 } from "@/lib/qr-modes";
 import { PublicAllInOneHub } from "@/components/PublicAllInOneHub";
 import { PublicContactCard } from "@/components/PublicContactCard";
+
+export const dynamic = "force-dynamic";
+
+interface ResolvedSlugCard {
+  destination_url: string;
+  is_active: boolean;
+  business_name?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+}
 
 function getPublicSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -38,26 +60,38 @@ export default async function DynamicSlugRedirectPage({
   const { slug } = await params;
   const supabase = getPublicSupabase();
 
+  let card: ResolvedSlugCard | null = null;
+
   if (supabase) {
-    let card: { destination_url: string; is_active: boolean } | null = null;
     const { data: resolved, error: rpcError } = await supabase.rpc(
       "resolve_card_destination",
       { card_slug: slug }
     );
 
     if (!rpcError && Array.isArray(resolved) && resolved.length > 0) {
-      card = resolved[0] as { destination_url: string; is_active: boolean };
+      card = resolved[0] as ResolvedSlugCard;
     } else if (rpcError?.code === "PGRST202") {
-      // Fallback only before updated supabase-setup.sql RPC is applied
-      const { data: legacyCard } = await supabase
+      // Fallback only before updated supabase-subscription-migration.sql RPC is applied
+      const { data: legacyCard, error: legacyError } = await supabase
         .from("cards")
-        .select("destination_url, is_active")
+        .select("destination_url, is_active, business_name, start_date, end_date")
         .eq("slug", slug)
         .maybeSingle();
-      card = legacyCard as { destination_url: string; is_active: boolean } | null;
+      if (!legacyError && legacyCard) {
+        card = legacyCard as ResolvedSlugCard;
+      } else {
+        const { data: minimalCard } = await supabase
+          .from("cards")
+          .select("destination_url, is_active, business_name")
+          .eq("slug", slug)
+          .maybeSingle();
+        card = minimalCard as ResolvedSlugCard | null;
+      }
     }
 
-    if (card && card.is_active) {
+    const effectiveStatus = card ? getStandeeEffectiveStatus(card) : null;
+
+    if (card && effectiveStatus === "active") {
       const hub = parseAllInOneHubPayload(card.destination_url);
       if (hub) {
         trackCardScan(slug);
@@ -77,40 +111,103 @@ export default async function DynamicSlugRedirectPage({
     }
   }
 
+  const effectiveStatus = card ? getStandeeEffectiveStatus(card) : null;
+  const isExpired = effectiveStatus === "expired";
+  const isScheduled = effectiveStatus === "scheduled";
+  const isPaused = Boolean(card) && !isExpired && !isScheduled;
+
+  const badgeLabel = isExpired
+    ? "Plan Expired"
+    : isScheduled
+    ? "Plan Scheduled"
+    : isPaused
+    ? "Link Paused"
+    : "Link Inactive";
+
+  const businessLabel = card?.business_name?.trim() || "TapReview Standee";
+  const formattedEnd = formatShortSubscriptionDate(card?.end_date);
+  const formattedStart = formatShortSubscriptionDate(card?.start_date);
+  const hasScheduleDates = Boolean(card?.start_date || card?.end_date);
+
+  const descriptionText = isExpired
+    ? `The subscription plan for ${businessLabel}${
+        formattedEnd ? ` ended on ${formattedEnd}` : " has expired"
+      }. Contact support to renew and restore instant QR & NFC routing.`
+    : isScheduled
+    ? `This standee for ${businessLabel} is scheduled to go live${
+        formattedStart ? ` on ${formattedStart}` : ""
+      }. Contact support if you need early activation.`
+    : isPaused
+    ? `The QR & NFC link for ${businessLabel} is currently paused. Contact support to reactivate routing without reprinting.`
+    : `This TapReview QR or NFC link is inactive or has not been assigned to an active destination yet.`;
+
+  const StatusIcon = isExpired
+    ? ClockAlert
+    : isScheduled
+    ? CalendarClock
+    : isPaused
+    ? PauseCircle
+    : ShieldAlert;
+
+  const emailSubject = isExpired
+    ? `Renew TapReview Plan: ${businessLabel} (/${slug})`
+    : `Activate TapReview Standee: ${businessLabel} (/${slug})`;
+
   return (
-    <main className="min-h-screen bg-[#E4E6E5] text-[#151617] flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md bg-[#F4F5F4] rounded-[32px] border border-white/80 shadow-[0_28px_72px_-24px_rgba(21,22,23,0.2)] p-3">
-        <div className="bg-white rounded-[26px] border border-[#E6E8E7] p-7 text-center space-y-5">
-          <div className="mx-auto w-14 h-14 rounded-2xl bg-[#212224] flex items-center justify-center text-[#F5E0C0]">
+    <main className="min-h-screen bg-[#111214] text-[#F4F5F4] flex items-center justify-center px-4 py-12">
+      <div className="w-full max-w-md bg-[#1B1C1F] rounded-[32px] border border-white/10 shadow-[0_32px_80px_-24px_rgba(0,0,0,0.75)] p-3">
+        <div className="bg-[#16171A] rounded-[26px] border border-white/8 p-7 text-center space-y-5">
+          <div className="mx-auto w-14 h-14 rounded-2xl bg-[#25262A] border border-white/10 flex items-center justify-center text-[#F5E0C0]">
             <Nfc className="w-7 h-7" aria-hidden="true" />
           </div>
 
-          <div className="space-y-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F5E0C0] text-[#151617] text-[11px] font-bold">
-              <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
-              Card Pending Activation
+          <div className="space-y-2.5">
+            <span
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border ${
+                isExpired
+                  ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
+                  : isScheduled
+                  ? "bg-[#D6E2FA]/15 text-[#D6E2FA] border-[#D6E2FA]/30"
+                  : "bg-[#F5E0C0]/15 text-[#F5E0C0] border-[#F5E0C0]/30"
+              }`}
+            >
+              <StatusIcon className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{badgeLabel}</span>
             </span>
-            <h1 className="font-heading text-xl font-bold text-[#151617] tracking-tight">
-              This TapReview standee is paused
+
+            <h1 className="font-heading text-2xl font-bold text-white tracking-tight">
+              {businessLabel}
             </h1>
-            <p className="text-sm text-[#6A6D6B] leading-relaxed">
-              The NFC tag or QR code for{" "}
-              <code className="font-mono text-xs bg-[#F4F5F4] px-2 py-0.5 rounded-full border border-[#E6E8E7] text-[#151617]">
-                /{slug}
-              </code>{" "}
-              is currently paused or has not been linked to a review destination.
+
+            <p className="text-sm text-[#A1A4A2] leading-relaxed">
+              {descriptionText}
             </p>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5">
+            <code className="font-mono text-xs bg-white/5 px-3 py-1 rounded-full border border-white/10 text-[#F4F5F4]">
+              /{slug}
+            </code>
+            {hasScheduleDates && (
+              <span className="font-mono text-[11px] bg-white/5 px-3 py-1 rounded-full border border-white/10 text-[#A1A4A2]">
+                {formatSubscriptionRange(card?.start_date, card?.end_date)}
+              </span>
+            )}
           </div>
 
           <a
             href={`mailto:support@tapreview.app?subject=${encodeURIComponent(
-              `Activate TapReview Card: ${slug}`
+              emailSubject
             )}`}
-            className="tr-btn-press inline-flex w-full items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#212224] hover:bg-[#151617] text-white text-sm font-semibold"
+            className="tr-btn-press inline-flex w-full min-h-[44px] items-center justify-center gap-2 px-5 py-3 rounded-full bg-[#F5E0C0] hover:bg-[#ECD0A6] text-[#151617] text-sm font-semibold"
           >
             <Mail className="w-4 h-4" aria-hidden="true" />
-            <span>Contact Reseller Support</span>
+            <span>{isExpired ? "Contact Support to Renew" : "Contact Reseller Support"}</span>
           </a>
+
+          <p className="text-[11px] text-[#6A6D6B]">
+            Powered by TapReview · Dynamic QR &amp; NFC Routing
+          </p>
         </div>
       </div>
     </main>

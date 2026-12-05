@@ -22,9 +22,19 @@ import {
   Plus,
   Receipt,
   QrCode,
+  Calendar,
+  RotateCw,
 } from "lucide-react";
-import { Card } from "@/lib/types";
-import { computeDashboardStats } from "@/lib/cards";
+import { Card, type StandeeEffectiveStatus } from "@/lib/types";
+import {
+  computeDashboardStats,
+  formatLocalDateInput,
+  formatShortSubscriptionDate,
+  formatSubscriptionRange,
+  getNextAnnualRenewalDate,
+  getStandeeEffectiveStatus,
+  isStandeeExpiringSoon,
+} from "@/lib/cards";
 import { QR_MODES, describeCardDestination } from "@/lib/qr-modes";
 import {
   computeMonthlySalesBreakdown,
@@ -49,7 +59,33 @@ interface DashboardClientProps {
   userEmail: string;
 }
 
-type StatusFilter = "all" | "active" | "paused";
+type StatusFilter = "all" | StandeeEffectiveStatus;
+
+const STATUS_BADGE_MAP: Record<
+  StandeeEffectiveStatus,
+  { label: string; badgeClass: string; darkBadgeClass: string }
+> = {
+  active: {
+    label: "Active",
+    badgeClass: "bg-[#F5E0C0] text-[#151617]",
+    darkBadgeClass: "bg-[#F5E0C0] text-[#151617]",
+  },
+  expired: {
+    label: "Expired",
+    badgeClass: "bg-rose-50 text-rose-700 border border-rose-200",
+    darkBadgeClass: "bg-rose-500/20 text-rose-200 border border-rose-400/30",
+  },
+  scheduled: {
+    label: "Scheduled",
+    badgeClass: "bg-[#D6E2FA] text-[#151617]",
+    darkBadgeClass: "bg-[#D6E2FA]/20 text-[#D6E2FA]",
+  },
+  paused: {
+    label: "Paused",
+    badgeClass: "bg-[#EAECEB] text-[#6A6D6B]",
+    darkBadgeClass: "bg-white/15 text-white/80",
+  },
+};
 
 const SERVICE_CATEGORIES = [
   { key: "video_editing", label: "Video Editing", tone: "sand" as const },
@@ -75,6 +111,7 @@ export function DashboardClient({
   const [previewCard, setPreviewCard] = useState<Card | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [renewingId, setRenewingId] = useState<string | null>(null);
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
 
   useEditorialReveal(containerRef, `${statusFilter}-${cards.length}`);
@@ -126,8 +163,10 @@ export function DashboardClient({
   const filteredCards = useMemo(() => {
     const q = search.trim().toLowerCase();
     return cards.filter((card) => {
-      if (statusFilter === "active" && !card.is_active) return false;
-      if (statusFilter === "paused" && card.is_active) return false;
+      const effectiveStatus = getStandeeEffectiveStatus(card);
+      if (statusFilter !== "all" && effectiveStatus !== statusFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         card.business_name.toLowerCase().includes(q) ||
@@ -240,6 +279,66 @@ export function DashboardClient({
     }
   }
 
+  async function handleRenewCard(card: Card) {
+    const nextEndDate = getNextAnnualRenewalDate(card.end_date);
+    const nextStartDate = card.start_date || formatLocalDateInput();
+    setRenewingId(card.id);
+
+    setCards((prev) =>
+      prev.map((c) =>
+        c.id === card.id
+          ? {
+              ...c,
+              start_date: nextStartDate,
+              end_date: nextEndDate,
+              is_active: true,
+            }
+          : c
+      )
+    );
+
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase
+        .from("cards")
+        .update({
+          start_date: nextStartDate,
+          end_date: nextEndDate,
+          is_active: true,
+        })
+        .eq("id", card.id)
+        .eq("user_id", userId)
+        .select()
+        .single();
+
+      if (error) {
+        if (error.code === "PGRST204" || error.code === "42703") {
+          throw new Error(
+            "Database is missing start_date / end_date columns. Run supabase-subscription-migration.sql first."
+          );
+        }
+        throw error;
+      }
+
+      setCards((prev) =>
+        prev.map((c) => (c.id === card.id ? (data as Card) : c))
+      );
+      showToast(
+        `Renewed ${card.business_name} until ${formatShortSubscriptionDate(
+          nextEndDate
+        )}.`
+      );
+    } catch (err) {
+      setCards((prev) => prev.map((c) => (c.id === card.id ? card : c)));
+      showToast(
+        err instanceof Error ? err.message : "Failed to renew standee.",
+        "error"
+      );
+    } finally {
+      setRenewingId(null);
+    }
+  }
+
   function cycleSpotlight(delta: number) {
     if (cards.length <= 1) return;
     setSpotlightIndex((prev) => (prev + delta + cards.length) % cards.length);
@@ -276,7 +375,11 @@ export function DashboardClient({
                     {stats.totalCards}
                   </p>
                   <p className="text-xs font-medium text-[#6A6D6B]">
-                    {stats.activeCards} Active · {stats.pausedCards} Paused ·{" "}
+                    {stats.activeCards} Active
+                    {stats.expiredCards > 0
+                      ? ` · ${stats.expiredCards} Expired`
+                      : ""}{" "}
+                    · {stats.pausedCards} Paused ·{" "}
                     {stats.totalScans.toLocaleString()} Scans
                   </p>
                 </div>
@@ -323,23 +426,35 @@ export function DashboardClient({
                   </div>
 
                   {spotlightCard ? (
-                    <div className="space-y-1.5 my-4">
-                      <div className="flex items-center gap-2 text-[11px] text-white/75 font-mono">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-sans font-semibold ${
-                            spotlightCard.is_active
-                              ? "bg-[#F5E0C0] text-[#151617]"
-                              : "bg-white/15 text-white/80"
-                          }`}
-                        >
-                          {spotlightCard.is_active ? "Active" : "Paused"}
-                        </span>
-                        <span className="truncate">/{spotlightCard.slug}</span>
-                      </div>
-                      <h2 className="font-heading text-xl font-bold tracking-tight truncate">
-                        {spotlightCard.business_name}
-                      </h2>
-                    </div>
+                    (() => {
+                      const spotlightStatus =
+                        getStandeeEffectiveStatus(spotlightCard);
+                      const spotlightMeta = STATUS_BADGE_MAP[spotlightStatus];
+                      return (
+                        <div className="space-y-1.5 my-4">
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-white/75 font-mono">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-sans font-semibold ${spotlightMeta.darkBadgeClass}`}
+                            >
+                              {spotlightMeta.label}
+                            </span>
+                            <span className="truncate">
+                              /{spotlightCard.slug}
+                            </span>
+                            <span className="text-white/40">·</span>
+                            <span className="text-white/70 truncate">
+                              {formatSubscriptionRange(
+                                spotlightCard.start_date,
+                                spotlightCard.end_date
+                              )}
+                            </span>
+                          </div>
+                          <h2 className="font-heading text-xl font-bold tracking-tight truncate">
+                            {spotlightCard.business_name}
+                          </h2>
+                        </div>
+                      );
+                    })()
                   ) : (
                     <div className="space-y-1.5 my-4">
                       <p className="text-[11px] font-medium text-[#D9C096]">
@@ -446,10 +561,15 @@ export function DashboardClient({
                     Pause or update without reprinting
                   </p>
                 </div>
-                <div className="flex items-center gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
                   <span className="px-2.5 py-1 rounded-full bg-[#F5E0C0] text-[#151617] text-[11px] font-bold">
                     {stats.activeCards} Active
                   </span>
+                  {stats.expiredCards > 0 && (
+                    <span className="px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold">
+                      {stats.expiredCards} Expired
+                    </span>
+                  )}
                   <span className="px-2.5 py-1 rounded-full bg-[#D6E2FA] text-[#151617] text-[11px] font-bold">
                     {stats.pausedCards} Paused
                   </span>
@@ -628,12 +748,21 @@ export function DashboardClient({
               <h2 className="font-heading text-lg font-bold text-[#151617]">
                 Saved Standees
               </h2>
-              <div className="flex items-center gap-1 p-1 bg-[#EAECEB] rounded-full w-full sm:w-fit">
+              <div className="flex flex-wrap items-center gap-1 p-1 bg-[#EAECEB] rounded-2xl sm:rounded-full w-full sm:w-fit">
                 {(
                   [
                     { id: "all", label: `All (${stats.totalCards})` },
                     { id: "active", label: `Active (${stats.activeCards})` },
+                    { id: "expired", label: `Expired (${stats.expiredCards})` },
                     { id: "paused", label: `Paused (${stats.pausedCards})` },
+                    ...(stats.scheduledCards > 0
+                      ? [
+                          {
+                            id: "scheduled" as const,
+                            label: `Scheduled (${stats.scheduledCards})`,
+                          },
+                        ]
+                      : []),
                   ] as const
                 ).map((tab) => (
                   <button
@@ -712,10 +841,22 @@ export function DashboardClient({
                 {filteredCards.map((card) => {
                   const destInfo = describeCardDestination(card.destination_url);
                   const initials = card.business_name.slice(0, 2).toUpperCase();
+                  const effectiveStatus = getStandeeEffectiveStatus(card);
+                  const statusMeta = STATUS_BADGE_MAP[effectiveStatus];
+                  const expiringSoon = isStandeeExpiringSoon(card);
+                  const showRenew =
+                    effectiveStatus === "expired" || expiringSoon;
+                  const validityText = formatSubscriptionRange(
+                    card.start_date,
+                    card.end_date
+                  );
+
                   return (
                     <div
                       key={card.id}
-                      className={`p-4 sm:p-5 space-y-3.5 ${!card.is_active ? "opacity-75" : ""}`}
+                      className={`p-4 sm:p-5 space-y-3.5 ${
+                        effectiveStatus !== "active" ? "opacity-80" : ""
+                      }`}
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
@@ -808,9 +949,37 @@ export function DashboardClient({
                             </span>
                           )}
                         </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                          <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#6A6D6B]">
+                            <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>{validityText}</span>
+                          </span>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${statusMeta.badgeClass}`}
+                          >
+                            {expiringSoon ? "Active · Expiring Soon" : statusMeta.label}
+                          </span>
+                        </div>
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 pt-1">
+                        {showRenew && (
+                          <button
+                            type="button"
+                            disabled={renewingId === card.id}
+                            onClick={() => void handleRenewCard(card)}
+                            className="col-span-2 py-2.5 px-3 rounded-full bg-[#F5E0C0] hover:bg-[#ECD0A6] disabled:opacity-60 text-[#151617] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            {renewingId === card.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                            ) : (
+                              <RotateCw className="w-3.5 h-3.5" aria-hidden="true" />
+                            )}
+                            <span>
+                              {renewingId === card.id ? "Renewing..." : "Renew +1 Yr"}
+                            </span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setPreviewCard(card)}
@@ -872,12 +1041,21 @@ export function DashboardClient({
                       const initials = card.business_name
                         .slice(0, 2)
                         .toUpperCase();
+                      const effectiveStatus = getStandeeEffectiveStatus(card);
+                      const statusMeta = STATUS_BADGE_MAP[effectiveStatus];
+                      const expiringSoon = isStandeeExpiringSoon(card);
+                      const showRenew =
+                        effectiveStatus === "expired" || expiringSoon;
+                      const validityText = formatSubscriptionRange(
+                        card.start_date,
+                        card.end_date
+                      );
 
                       return (
                         <tr
                           key={card.id}
                           className={`hover:bg-[#F4F5F4]/60 transition-colors ${
-                            !card.is_active ? "opacity-75" : ""
+                            effectiveStatus !== "active" ? "opacity-80" : ""
                           }`}
                         >
                           <td className="py-4 px-6 min-w-[230px]">
@@ -987,39 +1165,63 @@ export function DashboardClient({
                           </td>
 
                           <td className="py-4 px-5">
-                            <div className="inline-flex items-center gap-2.5">
-                              <button
-                                type="button"
-                                role="switch"
-                                aria-checked={card.is_active}
-                                aria-label={`Toggle ${card.business_name} active status`}
-                                onClick={() => void handleToggleActive(card)}
-                                className={`relative inline-flex h-6 w-10 items-center rounded-full transition-colors cursor-pointer shrink-0 ${
-                                  card.is_active ? "bg-[#212224]" : "bg-[#C7CAC8]"
-                                }`}
-                              >
-                                <span
-                                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                                    card.is_active
-                                      ? "translate-x-5"
-                                      : "translate-x-1"
+                            <div className="space-y-1.5">
+                              <div className="inline-flex items-center gap-2.5">
+                                <button
+                                  type="button"
+                                  role="switch"
+                                  aria-checked={card.is_active}
+                                  aria-label={`Toggle ${card.business_name} active status`}
+                                  onClick={() => void handleToggleActive(card)}
+                                  className={`relative inline-flex h-6 w-10 items-center rounded-full transition-colors cursor-pointer shrink-0 ${
+                                    card.is_active ? "bg-[#212224]" : "bg-[#C7CAC8]"
                                   }`}
-                                />
-                              </button>
-                              <span
-                                className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                                  card.is_active
-                                    ? "bg-[#F5E0C0] text-[#151617]"
-                                    : "bg-[#EAECEB] text-[#6A6D6B]"
-                                }`}
-                              >
-                                {card.is_active ? "Active" : "Paused"}
-                              </span>
+                                >
+                                  <span
+                                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                                      card.is_active
+                                        ? "translate-x-5"
+                                        : "translate-x-1"
+                                    }`}
+                                  />
+                                </button>
+                                <span
+                                  className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${statusMeta.badgeClass}`}
+                                >
+                                  {statusMeta.label}
+                                </span>
+                                {expiringSoon && (
+                                  <span className="text-[11px] font-semibold text-amber-700">
+                                    Expiring soon
+                                  </span>
+                                )}
+                              </div>
+                              <p className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#6A6D6B] whitespace-nowrap">
+                                <Calendar className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                <span>{validityText}</span>
+                              </p>
                             </div>
                           </td>
 
                           <td className="py-4 px-6 text-right">
                             <div className="inline-flex items-center justify-end gap-1.5">
+                              {showRenew && (
+                                <button
+                                  type="button"
+                                  disabled={renewingId === card.id}
+                                  onClick={() => void handleRenewCard(card)}
+                                  className="tr-btn-press px-3 py-1.5 rounded-full bg-[#F5E0C0] hover:bg-[#ECD0A6] disabled:opacity-60 text-[#151617] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                                >
+                                  {renewingId === card.id ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                                  ) : (
+                                    <RotateCw className="w-3.5 h-3.5" aria-hidden="true" />
+                                  )}
+                                  <span>
+                                    {renewingId === card.id ? "Renewing..." : "Renew +1 Yr"}
+                                  </span>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => setEditingCard(card)}

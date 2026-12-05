@@ -1,3 +1,9 @@
+export type StandeeEffectiveStatus =
+  | "active"
+  | "paused"
+  | "expired"
+  | "scheduled";
+
 export interface Card {
   id: string;
   user_id: string;
@@ -10,6 +16,8 @@ export interface Card {
   qr_label: string | null;
   scan_count: number;
   is_active: boolean;
+  start_date?: string | null;
+  end_date?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -22,6 +30,8 @@ export interface CardFormInput {
   logo_url: string | null;
   qr_color: string;
   qr_label: string;
+  start_date?: string | null;
+  end_date?: string | null;
 }
 
 export type QrDotStyle = "rounded" | "dots" | "classy-rounded" | "square";

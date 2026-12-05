@@ -9,6 +9,11 @@ import {
   isPreviewDeploymentHost,
   resolveCanonicalOrigin,
   computeDashboardStats,
+  getStandeeEffectiveStatus,
+  addSubscriptionDuration,
+  getNextAnnualRenewalDate,
+  isStandeeExpiringSoon,
+  formatSubscriptionRange,
 } from "./cards.ts";
 import type { Card } from "./types.ts";
 
@@ -95,5 +100,76 @@ test("computeDashboardStats aggregates totals and top performer", () => {
   assert.equal(stats.totalScans, 135);
   assert.equal(stats.activeCards, 1);
   assert.equal(stats.pausedCards, 1);
+  assert.equal(stats.expiredCards, 0);
+  assert.equal(stats.scheduledCards, 0);
   assert.equal(stats.topCard?.business_name, "Alpha Cafe");
+});
+
+test("getStandeeEffectiveStatus enforces end_date, start_date, and is_active precedence", () => {
+  const now = new Date(2026, 11, 5, 14, 30, 0); // 2026-12-05 14:30 local
+
+  assert.equal(
+    getStandeeEffectiveStatus({ is_active: true, start_date: null, end_date: null }, now),
+    "active"
+  );
+  assert.equal(
+    getStandeeEffectiveStatus(
+      { is_active: true, start_date: "2026-12-01", end_date: "2026-12-05" },
+      now
+    ),
+    "active"
+  );
+  assert.equal(
+    getStandeeEffectiveStatus(
+      { is_active: true, start_date: "2025-12-01", end_date: "2026-12-04" },
+      now
+    ),
+    "expired"
+  );
+  assert.equal(
+    getStandeeEffectiveStatus(
+      { is_active: false, start_date: "2025-12-01", end_date: "2026-12-04" },
+      now
+    ),
+    "expired"
+  );
+  assert.equal(
+    getStandeeEffectiveStatus(
+      { is_active: true, start_date: "2026-12-06", end_date: "2027-12-06" },
+      now
+    ),
+    "scheduled"
+  );
+  assert.equal(
+    getStandeeEffectiveStatus(
+      { is_active: false, start_date: "2026-12-01", end_date: "2027-12-01" },
+      now
+    ),
+    "paused"
+  );
+});
+
+test("subscription date presets and annual renewal clamp month-ends and extend active plans", () => {
+  assert.equal(addSubscriptionDuration("2026-01-31", "1_month"), "2026-02-28");
+  assert.equal(addSubscriptionDuration("2024-02-29", "1_year"), "2025-02-28");
+  assert.equal(addSubscriptionDuration("2026-12-05", "1_year"), "2027-12-05");
+
+  const now = new Date(2026, 11, 5, 10, 0, 0); // 2026-12-05
+  // Expired plan renews 1 year from today
+  assert.equal(getNextAnnualRenewalDate("2026-10-01", now), "2027-12-05");
+  // Active expiring-soon plan adds 1 year onto existing end_date
+  assert.equal(getNextAnnualRenewalDate("2026-12-20", now), "2027-12-20");
+
+  assert.equal(
+    isStandeeExpiringSoon(
+      { is_active: true, start_date: "2025-12-20", end_date: "2026-12-20" },
+      now
+    ),
+    true
+  );
+  assert.equal(
+    formatSubscriptionRange("2026-12-05", "2027-12-05"),
+    "05 Dec 2026 → 05 Dec 2027"
+  );
+  assert.equal(formatSubscriptionRange(null, null), "Lifetime");
 });
