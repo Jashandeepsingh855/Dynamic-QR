@@ -1,5 +1,5 @@
 export const DEFAULT_SUPABASE_UPSTREAM_URL =
-  "https://azofzwtsnrhutjitjdt.supabase.co";
+  "https://azofzwtwsnrhutjitjdt.supabase.co";
 
 export interface SupabaseEnvConfig {
   url: string;
@@ -24,6 +24,10 @@ function parseHttpUrl(raw: string): URL | null {
   }
 }
 
+function isRelativeProxyPath(raw: string): boolean {
+  return raw === "/supabase" || raw.startsWith("/supabase/");
+}
+
 function isProxyPathname(parsed: URL): boolean {
   return (
     parsed.pathname === "/supabase" || parsed.pathname.startsWith("/supabase/")
@@ -43,7 +47,7 @@ export function getSupabaseStorageKey(upstreamUrl: string): string {
 
 /**
  * Resolve the direct Supabase upstream origin for server requests & the /supabase/* proxy.
- * Ignores self-referential /supabase proxy URLs so the proxy never loops into itself.
+ * Ignores relative `/supabase` or self-referential proxy URLs so the proxy never loops.
  */
 export function getSupabaseUpstreamUrl(): string {
   const explicitUpstream = parseHttpUrl(
@@ -64,9 +68,9 @@ export function getSupabaseUpstreamUrl(): string {
 }
 
 /**
- * Safely parse server-side Supabase config.
- * Returns null if env vars are missing/invalid so unconfigured environments
- * degrade cleanly rather than throwing on SSR or Edge middleware.
+ * Safely parse server-side Supabase config (always resolves to direct upstream URL).
+ * Supports `NEXT_PUBLIC_SUPABASE_URL=/supabase`, `https://<host>/supabase`, or `https://<ref>.supabase.co`.
+ * Returns null if env vars are missing/invalid so unconfigured environments degrade cleanly.
  */
 export function getSupabaseEnvConfig(): SupabaseEnvConfig | null {
   const rawUrl = cleanEnvValue(process.env.NEXT_PUBLIC_SUPABASE_URL);
@@ -76,14 +80,18 @@ export function getSupabaseEnvConfig(): SupabaseEnvConfig | null {
     return null;
   }
 
-  const parsedPublicUrl = parseHttpUrl(rawUrl);
-  if (!parsedPublicUrl) {
-    return null;
+  let upstreamUrl: string;
+  if (isRelativeProxyPath(rawUrl)) {
+    upstreamUrl = getSupabaseUpstreamUrl();
+  } else {
+    const parsedPublicUrl = parseHttpUrl(rawUrl);
+    if (!parsedPublicUrl) {
+      return null;
+    }
+    upstreamUrl = isProxyPathname(parsedPublicUrl)
+      ? getSupabaseUpstreamUrl()
+      : parsedPublicUrl.origin;
   }
-
-  const upstreamUrl = isProxyPathname(parsedPublicUrl)
-    ? getSupabaseUpstreamUrl()
-    : parsedPublicUrl.origin;
 
   return {
     url: upstreamUrl,
@@ -102,9 +110,15 @@ export function getSupabaseBrowserConfig(): SupabaseEnvConfig | null {
     return null;
   }
 
+  const rawPublicUrl = cleanEnvValue(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const forcedProxyByUrl = isRelativeProxyPath(rawPublicUrl) || Boolean(
+    parseHttpUrl(rawPublicUrl) && isProxyPathname(parseHttpUrl(rawPublicUrl)!)
+  );
+
   const proxyDisabled =
+    !forcedProxyByUrl &&
     cleanEnvValue(process.env.NEXT_PUBLIC_SUPABASE_USE_PROXY).toLowerCase() ===
-    "false";
+      "false";
 
   if (proxyDisabled) {
     return base;
@@ -128,14 +142,15 @@ export function getSupabaseBrowserConfig(): SupabaseEnvConfig | null {
   };
 }
 
-/** Build the upstream target URL for an incoming `/supabase/*` request. */
+/** Build the upstream target URL for an incoming `/supabase/*` request without duplicate `/supabase` segments. */
 export function buildSupabaseProxyTargetUrl(
   requestUrl: string,
   upstreamOrigin = getSupabaseUpstreamUrl()
 ): URL {
   const incoming = new URL(requestUrl);
+  const cleanUpstream = parseHttpUrl(upstreamOrigin)?.origin ?? DEFAULT_SUPABASE_UPSTREAM_URL;
   const subPath =
-    incoming.pathname.replace(/^\/supabase(?=\/|$)/, "") || "/";
+    incoming.pathname.replace(/^(?:\/supabase)+(?=\/|$)/, "") || "/";
   const normalizedPath = subPath.startsWith("/") ? subPath : `/${subPath}`;
-  return new URL(`${upstreamOrigin}${normalizedPath}${incoming.search}`);
+  return new URL(`${cleanUpstream}${normalizedPath}${incoming.search}`);
 }

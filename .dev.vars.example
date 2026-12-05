@@ -2,10 +2,10 @@
 # Copy this file to `.dev.vars` (gitignored) for local Wrangler testing,
 # and add the same variables under Workers & Pages -> Settings -> Variables and Secrets in Cloudflare.
 
-NEXT_PUBLIC_SUPABASE_URL=https://azofzwtsnrhutjitjdt.supabase.co
+NEXT_PUBLIC_SUPABASE_URL=https://azofzwtwsnrhutjitjdt.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
 # Optional: override upstream origin used by /supabase/* reverse proxy
-# SUPABASE_UPSTREAM_URL=https://azofzwtsnrhutjitjdt.supabase.co
+# SUPABASE_UPSTREAM_URL=https://azofzwtwsnrhutjitjdt.supabase.co
 
 # Optional API keys
 GEMINI_API_KEY=your-gemini-api-key

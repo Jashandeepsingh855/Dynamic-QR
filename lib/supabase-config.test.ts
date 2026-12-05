@@ -39,10 +39,22 @@ test("getSupabaseEnvConfig handles missing, quoted, invalid, and valid env vars 
       storageKey: "sb-demo-auth-token",
     });
 
-    // If NEXT_PUBLIC_SUPABASE_URL is set to /supabase proxy path, upstream avoids self-loop
+    // If NEXT_PUBLIC_SUPABASE_URL is set to /supabase (relative or full URL), upstream avoids self-loop
     process.env.NEXT_PUBLIC_SUPABASE_URL = "https://stackvault.workers.dev/supabase";
     process.env.NEXT_PUBLIC_SITE_URL = "https://stackvault.workers.dev";
     assert.equal(getSupabaseUpstreamUrl(), DEFAULT_SUPABASE_UPSTREAM_URL);
+    assert.deepEqual(getSupabaseEnvConfig(), {
+      url: DEFAULT_SUPABASE_UPSTREAM_URL,
+      anonKey: "sb-anon-123",
+      storageKey: getSupabaseStorageKey(DEFAULT_SUPABASE_UPSTREAM_URL),
+    });
+    assert.deepEqual(getSupabaseBrowserConfig(), {
+      url: "https://stackvault.workers.dev/supabase",
+      anonKey: "sb-anon-123",
+      storageKey: getSupabaseStorageKey(DEFAULT_SUPABASE_UPSTREAM_URL),
+    });
+
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "/supabase";
     assert.deepEqual(getSupabaseEnvConfig(), {
       url: DEFAULT_SUPABASE_UPSTREAM_URL,
       anonKey: "sb-anon-123",
@@ -71,22 +83,31 @@ test("getSupabaseEnvConfig handles missing, quoted, invalid, and valid env vars 
   }
 });
 
-test("buildSupabaseProxyTargetUrl preserves subpath and query string cleanly", () => {
+test("buildSupabaseProxyTargetUrl preserves subpath, collapses double /supabase, and preserves query string", () => {
   const target = buildSupabaseProxyTargetUrl(
     "https://stackvault.workers.dev/supabase/rest/v1/cards?select=*&slug=eq.ajaypoonia",
-    "https://azofzwtsnrhutjitjdt.supabase.co"
+    "https://azofzwtwsnrhutjitjdt.supabase.co"
   );
   assert.equal(
     target.toString(),
-    "https://azofzwtsnrhutjitjdt.supabase.co/rest/v1/cards?select=*&slug=eq.ajaypoonia"
+    "https://azofzwtwsnrhutjitjdt.supabase.co/rest/v1/cards?select=*&slug=eq.ajaypoonia"
+  );
+
+  const doublePrefix = buildSupabaseProxyTargetUrl(
+    "https://stackvault.workers.dev/supabase/supabase/auth/v1/token?grant_type=password",
+    "https://azofzwtwsnrhutjitjdt.supabase.co"
+  );
+  assert.equal(
+    doublePrefix.toString(),
+    "https://azofzwtwsnrhutjitjdt.supabase.co/auth/v1/token?grant_type=password"
   );
 
   const rootTarget = buildSupabaseProxyTargetUrl(
     "https://stackvault.workers.dev/supabase?foo=bar",
-    "https://azofzwtsnrhutjitjdt.supabase.co"
+    "https://azofzwtwsnrhutjitjdt.supabase.co"
   );
   assert.equal(
     rootTarget.toString(),
-    "https://azofzwtsnrhutjitjdt.supabase.co/?foo=bar"
+    "https://azofzwtwsnrhutjitjdt.supabase.co/?foo=bar"
   );
 });
