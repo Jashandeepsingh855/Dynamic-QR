@@ -34,6 +34,9 @@ export async function updateSession(request: NextRequest) {
 
   try {
     const supabase = createServerClient(config.url, config.anonKey, {
+      cookieOptions: {
+        name: config.storageKey,
+      },
       cookies: {
         getAll() {
           return request.cookies.getAll();

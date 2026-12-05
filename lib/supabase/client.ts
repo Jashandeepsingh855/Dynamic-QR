@@ -1,12 +1,12 @@
 import { createBrowserClient } from "@supabase/ssr";
-import { getSupabaseEnvConfig } from "./config";
+import { getSupabaseBrowserConfig } from "./config";
 
 export function isSupabaseConfigured(): boolean {
-  return Boolean(getSupabaseEnvConfig());
+  return Boolean(getSupabaseBrowserConfig());
 }
 
 export function createClient() {
-  const config = getSupabaseEnvConfig();
+  const config = getSupabaseBrowserConfig();
 
   if (!config) {
     throw new Error(
@@ -14,5 +14,9 @@ export function createClient() {
     );
   }
 
-  return createBrowserClient(config.url, config.anonKey);
+  return createBrowserClient(config.url, config.anonKey, {
+    cookieOptions: {
+      name: config.storageKey,
+    },
+  });
 }

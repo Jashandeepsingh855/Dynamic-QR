@@ -74,6 +74,7 @@ export const RESERVED_SLUGS = new Set([
   "tracker",
   "settings",
   "design-preview",
+  "supabase",
   "api",
   "auth",
   "_next",

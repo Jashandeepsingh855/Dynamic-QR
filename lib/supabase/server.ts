@@ -18,6 +18,9 @@ export async function createClient() {
   const cookieStore = await cookies();
 
   return createServerClient(config.url, config.anonKey, {
+    cookieOptions: {
+      name: config.storageKey,
+    },
     cookies: {
       getAll() {
         return cookieStore.getAll();
