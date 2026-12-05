@@ -1,38 +1,45 @@
 import { redirect } from "next/navigation";
-import { createClient, isSupabaseServerConfigured } from "@/lib/supabase/server";
+import { getAuthenticatedServerContext } from "@/lib/supabase/server";
 import { Card } from "@/lib/types";
 import { DashboardClient } from "@/components/DashboardClient";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  if (!isSupabaseServerConfigured()) {
+  const auth = await getAuthenticatedServerContext();
+  if (!auth) {
     redirect("/login");
   }
 
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  const claims = data?.claims;
+  let initialCards: Card[] = [];
+  let initialLoadError: string | undefined;
 
-  if (!claims?.sub) {
-    redirect("/login");
+  try {
+    const { data: cards, error } = await auth.supabase
+      .from("cards")
+      .select("*")
+      .eq("user_id", auth.userId)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.error("[dashboard] Failed to load cards:", error.message);
+      initialLoadError =
+        "Could not load saved standees from Supabase. Check that supabase-setup.sql and supabase-subscription-migration.sql have been run.";
+    } else if (Array.isArray(cards)) {
+      initialCards = cards as Card[];
+    }
+  } catch (err) {
+    console.error("[dashboard] Unexpected cards query error:", err);
+    initialLoadError =
+      "Temporary connection issue loading standees from Supabase.";
   }
-
-  const { data: cards } = await supabase
-    .from("cards")
-    .select("*")
-    .eq("user_id", claims.sub)
-    .order("created_at", { ascending: false });
 
   return (
     <DashboardClient
-      initialCards={(cards as Card[]) ?? []}
-      userId={claims.sub}
-      userEmail={
-        typeof claims.email === "string"
-          ? claims.email
-          : "reseller@tapreview.app"
-      }
+      initialCards={initialCards}
+      initialLoadError={initialLoadError}
+      userId={auth.userId}
+      userEmail={auth.userEmail}
     />
   );
 }

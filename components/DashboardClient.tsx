@@ -55,6 +55,7 @@ import { useToast } from "./ToastProvider";
 
 interface DashboardClientProps {
   initialCards: Card[];
+  initialLoadError?: string;
   userId: string;
   userEmail: string;
 }
@@ -96,6 +97,7 @@ const SERVICE_CATEGORIES = [
 
 export function DashboardClient({
   initialCards,
+  initialLoadError,
   userId,
   userEmail,
 }: DashboardClientProps) {
@@ -351,6 +353,14 @@ export function DashboardClient({
       onSearchChange={setSearch}
     >
       <div ref={containerRef} className="space-y-6 pb-8">
+        {initialLoadError && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-[#ECD0A6] bg-[#F5E0C0]/75 px-4 py-3 text-xs sm:text-sm font-medium text-[#151617]"
+          >
+            {initialLoadError}
+          </div>
+        )}
         {/* Unified Asymmetric Grid: Mobile prioritizes Spotlight -> Standees -> Billing; Desktop shows Spotlight + Billing side-by-side then Standees */}
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
           {/* Left Stage: Editorial Title + Dark Charcoal Spotlight + 3 Workflow Cards */}

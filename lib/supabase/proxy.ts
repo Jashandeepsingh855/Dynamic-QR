@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { getSupabaseEnvConfig } from "./config";
 
 const PROTECTED_PREFIXES = ["/dashboard", "/cards", "/bills", "/tracker", "/settings"];
 
@@ -13,10 +14,16 @@ export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
   const { pathname } = request.nextUrl;
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  const isAuthAwarePath =
+    isProtectedPath(pathname) || pathname === "/" || pathname === "/login";
 
-  if (!url || !key) {
+  // Public standee routes (e.g. /ajaypoonia) and static paths don't require auth calls
+  if (!isAuthAwarePath) {
+    return supabaseResponse;
+  }
+
+  const config = getSupabaseEnvConfig();
+  if (!config) {
     if (isProtectedPath(pathname) || pathname === "/") {
       const loginUrl = request.nextUrl.clone();
       loginUrl.pathname = "/login";
@@ -25,38 +32,43 @@ export async function updateSession(request: NextRequest) {
     return supabaseResponse;
   }
 
-  const supabase = createServerClient(url, key, {
-    cookies: {
-      getAll() {
-        return request.cookies.getAll();
+  try {
+    const supabase = createServerClient(config.url, config.anonKey, {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
+        },
+        setAll(cookiesToSet) {
+          cookiesToSet.forEach(({ name, value }) =>
+            request.cookies.set(name, value)
+          );
+          supabaseResponse = NextResponse.next({ request });
+          cookiesToSet.forEach(({ name, value, options }) =>
+            supabaseResponse.cookies.set(name, value, options)
+          );
+        },
       },
-      setAll(cookiesToSet) {
-        cookiesToSet.forEach(({ name, value }) =>
-          request.cookies.set(name, value)
-        );
-        supabaseResponse = NextResponse.next({ request });
-        cookiesToSet.forEach(({ name, value, options }) =>
-          supabaseResponse.cookies.set(name, value, options)
-        );
-      },
-    },
-  });
+    });
 
-  // Verify JWT claims locally via cached JWKS (<1ms) instead of a blocking network call.
-  const { data } = await supabase.auth.getClaims();
-  const isAuthenticated = Boolean(data?.claims?.sub);
+    // Verify JWT claims locally via cached JWKS (<1ms) instead of a blocking network call.
+    const { data, error } = await supabase.auth.getClaims();
+    const isAuthenticated = !error && Boolean(data?.claims?.sub);
 
-  if (!isAuthenticated && (isProtectedPath(pathname) || pathname === "/")) {
-    const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = "/login";
-    return NextResponse.redirect(loginUrl);
+    if (!isAuthenticated && (isProtectedPath(pathname) || pathname === "/")) {
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = "/login";
+      return NextResponse.redirect(loginUrl);
+    }
+
+    if (isAuthenticated && (pathname === "/login" || pathname === "/")) {
+      const dashboardUrl = request.nextUrl.clone();
+      dashboardUrl.pathname = "/dashboard";
+      return NextResponse.redirect(dashboardUrl);
+    }
+
+    return supabaseResponse;
+  } catch (err) {
+    console.error("[supabase/proxy] Session check failed cleanly:", err);
+    return NextResponse.next({ request });
   }
-
-  if (isAuthenticated && (pathname === "/login" || pathname === "/")) {
-    const dashboardUrl = request.nextUrl.clone();
-    dashboardUrl.pathname = "/dashboard";
-    return NextResponse.redirect(dashboardUrl);
-  }
-
-  return supabaseResponse;
 }

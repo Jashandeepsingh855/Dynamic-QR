@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { createClient, isSupabaseServerConfigured } from "@/lib/supabase/server";
+import { getAuthenticatedServerContext } from "@/lib/supabase/server";
 import { BillsListClient } from "@/components/BillsListClient";
 import type { PrimaryServiceFilter } from "@/lib/billing";
 
@@ -19,15 +19,8 @@ export default async function TrackerPage({
 }: {
   searchParams: Promise<{ category?: string }>;
 }) {
-  if (!isSupabaseServerConfigured()) {
-    redirect("/login");
-  }
-
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  const claims = data?.claims;
-
-  if (!claims?.sub) {
+  const auth = await getAuthenticatedServerContext();
+  if (!auth) {
     redirect("/login");
   }
 
@@ -39,12 +32,8 @@ export default async function TrackerPage({
 
   return (
     <BillsListClient
-      userId={claims.sub}
-      userEmail={
-        typeof claims.email === "string"
-          ? claims.email
-          : "reseller@tapreview.app"
-      }
+      userId={auth.userId}
+      userEmail={auth.userEmail}
       mode="tracker"
       initialCategory={initialCategory}
     />

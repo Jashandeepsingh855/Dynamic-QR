@@ -21,6 +21,7 @@ import {
 } from "@/lib/qr-modes";
 import { PublicAllInOneHub } from "@/components/PublicAllInOneHub";
 import { PublicContactCard } from "@/components/PublicContactCard";
+import { getSupabaseEnvConfig } from "@/lib/supabase/config";
 
 export const dynamic = "force-dynamic";
 
@@ -33,23 +34,28 @@ interface ResolvedSlugCard {
 }
 
 function getPublicSupabase() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
-  if (!url || !key) return null;
-  return createSupabaseClient(url, key, { auth: { persistSession: false } });
+  const config = getSupabaseEnvConfig();
+  if (!config) return null;
+  return createSupabaseClient(config.url, config.anonKey, {
+    auth: { persistSession: false },
+  });
 }
 
 function trackCardScan(slug: string) {
-  after(async () => {
-    try {
-      const bgSupabase = getPublicSupabase();
-      if (bgSupabase) {
-        await bgSupabase.rpc("increment_card_scan", { card_slug: slug });
+  try {
+    after(async () => {
+      try {
+        const bgSupabase = getPublicSupabase();
+        if (bgSupabase) {
+          await bgSupabase.rpc("increment_card_scan", { card_slug: slug });
+        }
+      } catch {
+        // Ignore non-fatal scan counter errors
       }
-    } catch {
-      // Ignore non-fatal scan counter errors
-    }
-  });
+    });
+  } catch {
+    // Ignore if Next after() context is unavailable in current runtime
+  }
 }
 
 export default async function DynamicSlugRedirectPage({
@@ -58,55 +64,68 @@ export default async function DynamicSlugRedirectPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const supabase = getPublicSupabase();
+  let supabase: ReturnType<typeof getPublicSupabase> = null;
+  try {
+    supabase = getPublicSupabase();
+  } catch (err) {
+    console.error("[slug] Failed to initialize public Supabase client:", err);
+    supabase = null;
+  }
 
   let card: ResolvedSlugCard | null = null;
 
   if (supabase) {
-    const { data: resolved, error: rpcError } = await supabase.rpc(
-      "resolve_card_destination",
-      { card_slug: slug }
-    );
+    try {
+      const { data: resolved, error: rpcError } = await supabase.rpc(
+        "resolve_card_destination",
+        { card_slug: slug }
+      );
 
-    if (!rpcError && Array.isArray(resolved) && resolved.length > 0) {
-      card = resolved[0] as ResolvedSlugCard;
-    } else if (rpcError?.code === "PGRST202") {
-      // Fallback only before updated supabase-subscription-migration.sql RPC is applied
-      const { data: legacyCard, error: legacyError } = await supabase
-        .from("cards")
-        .select("destination_url, is_active, business_name, start_date, end_date")
-        .eq("slug", slug)
-        .maybeSingle();
-      if (!legacyError && legacyCard) {
-        card = legacyCard as ResolvedSlugCard;
-      } else {
-        const { data: minimalCard } = await supabase
+      if (!rpcError && Array.isArray(resolved) && resolved.length > 0) {
+        card = resolved[0] as ResolvedSlugCard;
+      } else if (rpcError) {
+        console.warn("[slug] resolve_card_destination RPC fallback:", rpcError.code, rpcError.message);
+        const { data: legacyCard, error: legacyError } = await supabase
           .from("cards")
-          .select("destination_url, is_active, business_name")
+          .select("destination_url, is_active, business_name, start_date, end_date")
           .eq("slug", slug)
           .maybeSingle();
-        card = minimalCard as ResolvedSlugCard | null;
+
+        if (!legacyError && legacyCard) {
+          card = legacyCard as ResolvedSlugCard;
+        } else {
+          const { data: minimalCard } = await supabase
+            .from("cards")
+            .select("destination_url, is_active, business_name")
+            .eq("slug", slug)
+            .maybeSingle();
+          card = (minimalCard as ResolvedSlugCard | null) ?? null;
+        }
       }
+    } catch (err) {
+      console.error("[slug] Failed resolving standee destination:", err);
+      card = null;
     }
 
     const effectiveStatus = card ? getStandeeEffectiveStatus(card) : null;
 
     if (card && effectiveStatus === "active") {
-      const hub = parseAllInOneHubPayload(card.destination_url);
+      const destination = typeof card.destination_url === "string" ? card.destination_url : "";
+      const hub = parseAllInOneHubPayload(destination);
       if (hub) {
         trackCardScan(slug);
         return <PublicAllInOneHub hub={hub} slug={slug} />;
       }
 
-      const contact = parseDynamicContactPayload(card.destination_url);
+      const contact = parseDynamicContactPayload(destination);
       if (contact) {
         trackCardScan(slug);
         return <PublicContactCard contact={contact} slug={slug} />;
       }
 
-      if (isSafeHttpUrl(card.destination_url)) {
+      if (isSafeHttpUrl(destination)) {
         trackCardScan(slug);
-        redirect(card.destination_url);
+        redirect(destination);
       }
     }
   }

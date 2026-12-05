@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { createClient, isSupabaseServerConfigured } from "@/lib/supabase/server";
+import { getAuthenticatedServerContext } from "@/lib/supabase/server";
 import { generateInvoiceNumber } from "@/lib/billing";
 import { InvoiceStudioClient } from "@/components/InvoiceStudioClient";
 
@@ -10,15 +10,8 @@ export default async function NewInvoicePage({
 }: {
   searchParams: Promise<{ id?: string; view?: string }>;
 }) {
-  if (!isSupabaseServerConfigured()) {
-    redirect("/login");
-  }
-
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  const claims = data?.claims;
-
-  if (!claims?.sub) {
+  const auth = await getAuthenticatedServerContext();
+  if (!auth) {
     redirect("/login");
   }
 
@@ -27,12 +20,8 @@ export default async function NewInvoicePage({
 
   return (
     <InvoiceStudioClient
-      userId={claims.sub}
-      userEmail={
-        typeof claims.email === "string"
-          ? claims.email
-          : "reseller@tapreview.app"
-      }
+      userId={auth.userId}
+      userEmail={auth.userEmail}
       editId={id}
       initialViewMode={view === "invoice" ? "invoice" : "edit"}
       initialInvoiceNumber={initialInvoiceNumber}
